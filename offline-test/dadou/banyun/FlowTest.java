@@ -118,6 +118,8 @@ public final class FlowTest {
         boolean alone;
         /** 珍珠盒里一共就没几颗。 */
         boolean fewPearls;
+        /** 自己基地的箱子有一半早就是满的，剩下的也不多。 */
+        boolean tight;
         /** 「应急」那一页的设置随便改过。 */
         boolean odd;
     }
@@ -230,7 +232,8 @@ public final class FlowTest {
                 Chest c = Chest.of(a, a.add(1, 0, 0));
                 home.add(c);
                 Slots s = new Slots(54);
-                for (int j = 0; j < 54; j++) if (r.nextDouble() < 0.3) s.put(j, Game.Kind.OTHER, 5);
+                double q = f.tight && r.nextBoolean() ? 1 : 0.3;
+                for (int j = 0; j < 54; j++) if (r.nextDouble() < q) s.put(j, Game.Kind.OTHER, 5);
                 boxes.put(c.a(), s);
             }
             for (int i = 0; i < 3; i++) {

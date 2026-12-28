@@ -261,7 +261,12 @@ public final class MoverFlow {
     private boolean early;
     /** 珍珠盒里还剩几颗，-1 还不知道。 */
     private int stock = -1;
-    private boolean shortage, tight;
+    private boolean shortage;
+    /** 「快放满了」说到哪一步了：0 还没说，1 还能跑几趟的时候说过，2 下一趟就放不下的时候也说过。 */
+    private int tight;
+    /** 这一轮开过哪些放货的箱子，第一次打开时它们一共有多少空位。没开过的还有多少，就照这个平均数来猜。 */
+    private final Set<Chest> met = new HashSet<>();
+    private int metFree;
     /** 掉线以后自己接着跑：之前躲着的、数着的都照旧。 */
     private boolean keep;
     /** 最近一次是在哪一趟叫的珍珠号；是不是逃命时叫的，和是不是因为人。 */
@@ -377,6 +382,9 @@ public final class MoverFlow {
         for (Chest x : chosen.isEmpty() ? homes : chosen) if (!sources.contains(x)) room.put(x, old.getOrDefault(x, -1));
         rescanned = false;
         second = false;
+        tight = 0;
+        met.clear();
+        metFree = 0;
     }
 
     /** 正在自杀，或者在等复活。 */
@@ -416,6 +424,8 @@ public final class MoverFlow {
         lost = 0;
         if (fresh) {
             left.clear();
+            met.clear();
+            metFree = 0;
             sure.clear();
             moved = 0;
             trips = 0;
@@ -456,7 +466,7 @@ public final class MoverFlow {
         skipDrop.clear();
         blocked = false;
         shortage = false;
-        tight = false;
+        tight = 0;
         early = false;
         if (!keep) {
             hide = 0;
@@ -1255,7 +1265,9 @@ public final class MoverFlow {
                     startBoxes = tally(box);
                     room.put(chest, -1);
                     looked++;
-                    if (Transfer.count(box, false, Kind.EMPTY) == 0) useless++;
+                    int free = Transfer.count(box, false, Kind.EMPTY);
+                    if (free == 0) useless++;
+                    if (met.add(chest)) metFree += free;
                     audited = false;
                     transfer = new Transfer(box, c, !shaky.contains(chest), x -> {
                         if (Transfer.first(x, false, Kind.EMPTY) < 0) return -1;
@@ -2136,16 +2148,30 @@ public final class MoverFlow {
         ui.phone("珍珠快用完了", s);
     }
 
-    /** 下一趟多半放不下了，提前说。 */
+    /** 目标基地最多还剩几盒没搬：没开过的箱子都当是满的。 */
+    private int rest() {
+        return sources.stream().filter(x -> bad.getOrDefault(x, 0) < BAD_LIMIT).mapToInt(x -> left.getOrDefault(x, -1)).map(n -> n < 0 ? 54 : n).sum();
+    }
+
+    /**
+     * 快放满了，提前说：大概还能跑两三趟的时候说一次，下一趟就放不下的时候再说一次。剩下的多半都放得下，就不说。
+     * 没开过的箱子不知道有多少空位，照开过的那些平均来猜。
+     */
     private void roomy() {
-        int n = space();
-        if (n < 0 || n >= (enderOk ? 62 : 35) || last && c.stayAtEnd) {
-            tight = false;
-            return;
+        int n = 0, shut = 0, need = enderOk ? 62 : 35;
+        for (var e : room.entrySet()) {
+            if (bad.getOrDefault(e.getKey(), 0) >= BAD_LIMIT) continue;
+            if (e.getValue() < 0) shut++;
+            else n += e.getValue();
         }
-        if (tight) return;
-        tight = true;
-        String s = "放货的箱子只剩 " + n + " 个空位，下一趟多半放不下";
+        if (met.isEmpty()) return; // 一个都还没开过，说不准
+        double guess = n + shut * (double) metFree / met.size();
+        if (guess >= need * 4) tight = 0;
+        int level = guess < need ? 2 : guess < need * 3 ? 1 : 0;
+        if (level <= tight || last && c.stayAtEnd || rest() <= (n + guess) / 2) return;
+        tight = level;
+        String s = shut > 0 ? "放货的箱子快满了：开过的只剩 " + n + " 个空位，还有 " + shut + " 个没开过" + (level == 2 ? "，下一趟多半放不下" : "")
+            : level == 2 ? "放货的箱子只剩 " + n + " 个空位，下一趟多半放不下" : "放货的箱子还能放 " + n + " 盒，再跑 " + n / need + " 趟就差不多满了";
         ui.alarm(s + (chosen.isEmpty() ? "。加几个空箱子" : "。在珍珠号上再选几个"));
         ui.phone("家里快放满了", s);
     }

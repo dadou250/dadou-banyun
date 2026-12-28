@@ -34,6 +34,8 @@ public final class DangerTest {
         boolean done;
         String why = "";
         long ticks;
+        /** 放满了停下来的；停之前跑完过至少一趟的，和这里面提前说过的；说过、结果还是全放下了的。 */
+        int full, could, told, wrong;
         int trips, moved, total, lost, stolen, wasted, strays, slain, slainHome, longest, crashes, phones, behind;
     }
 
@@ -145,6 +147,14 @@ public final class DangerTest {
         o.longest = s.longest;
         o.behind = o.done && s.mover.cfg.fetch ? (int) s.ground.stream().filter(i -> i.at().x() > 50_000).count() : 0;
         o.phones = s.mover.phone.size() + s.bot.phone.size();
+        boolean told = s.mover.phone.stream().anyMatch(l -> l.contains("快放满"));
+        if (o.why.contains("都满了")) {
+            o.full = 1;
+            if (o.trips > 0) {
+                o.could = 1;
+                o.told = told ? 1 : 0;
+            }
+        } else if (o.done && told) o.wrong = 1;
         if (!o.done && o.why.isEmpty()) o.why = "超时：" + s.mover.session.doing() + " | " + s.bot.session.doing();
         // 停下来的话，手机上一定要有。两个号的游戏一起崩了，那谁也发不出来
         if (o.phones == 0 && o.crashes < 2) throw new AssertionError("停了或者搬完了，手机上什么都没收到：" + o.why);
@@ -211,6 +221,7 @@ public final class DangerTest {
         cases.put("16 会突然死掉", (f, r) -> f.burst = 0.0002);
         cases.put("17 会被方块围住", (f, r) -> f.cage = 0.0002);
         cases.put("21 珍珠很少", (f, r) -> f.fewPearls = true);
+        cases.put("21 家里快放满", (f, r) -> f.tight = true);
         cases.put("22 老掉线", (f, r) -> f.crash = 0.0003);
         cases.put("22 老掉线，只用直连", (f, r) -> { f.crash = 0.0003; f.direct = true; });
         cases.put("24 服务器老卡，点击常退回", (f, r) -> { f.lag = true; f.clickReject = 0.05; f.ghost = 0.3; });
@@ -266,6 +277,10 @@ public final class DangerTest {
                     System.out.println("【" + e.getKey() + "】种子 " + seed + "：收工了，地上还有 " + o.behind + " 盒");
                 }
                 all.phones += o.phones;
+                all.full += o.full;
+                all.could += o.could;
+                all.told += o.told;
+                all.wrong += o.wrong;
                 all.longest = Math.max(all.longest, o.longest);
             }
             System.out.printf("%s：自己搬完 %d/%d，%d 趟，每趟 %.0f 秒%s%s%s%s%s%s%s，手机 %d 条%n", e.getKey(), done, runs, all.trips, ticks / 20.0 / Math.max(1, all.trips),
@@ -273,6 +288,7 @@ public final class DangerTest {
                 all.strays > 0 ? "，复活到别处 " + all.strays + " 次" : "", (all.lost > 0 ? "，烂在地上 " + all.lost + " 盒" : "") + (all.behind > 0 ? "，收工时地上还有 " + all.behind + " 盒" : ""), all.stolen > 0 ? "，被拿走 " + all.stolen + " 盒" : "",
                 all.crashes > 0 ? "，掉线 " + all.crashes + " 次" : "", all.longest > 0 ? "，被打以后最久 " + all.longest / 20.0 + " 秒才走" : "", all.phones);
             why.forEach((k, v) -> System.out.println("      停 " + v + " 次：" + k));
+            if (all.full > 0) System.out.println("      放满了停下来 " + all.full + " 次，其中跑完过一趟以上的 " + all.could + " 次，提前说过的 " + all.told + " 次；说过快满了、结果全放下了的 " + all.wrong + " 次");
         }
         System.out.println(bad ? "有问题要修" : "没有卡死，盒数都对得上");
         if (bad) System.exit(1);
