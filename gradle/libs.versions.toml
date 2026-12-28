@@ -1,0 +1,22 @@
+[versions]
+mod-version = "1.0.8"
+
+# Fabric (https://fabricmc.net/develop)
+jdk = "25"
+minecraft = "26.3"
+fabric-loader = "0.19.5"
+loom = "1.18-SNAPSHOT"
+
+# Meteor
+meteor = "26.3-SNAPSHOT"
+
+# rfresh2 的 Baritone，只在编译时用，游戏里要另外装它的 jar
+baritone = "26.3-SNAPSHOT"
+
+[libraries]
+minecraft = { module = "com.mojang:minecraft", version.ref = "minecraft" }
+fabric-loader = { module = "net.fabricmc:fabric-loader", version.ref = "fabric-loader" }
+meteor-client = { module = "meteordevelopment:meteor-client", version.ref = "meteor" }
+
+[plugins]
+fabric-loom = { id = "net.fabricmc.fabric-loom", version.ref = "loom" }

@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "id": "dadou-banyun",
+  "version": "${version}",
+  "name": "大豆的物资搬运助手",
+  "description": "两个号配合，把目标基地的盒装物资一趟趟搬回自己基地。进游戏后按 F7 打开中文面板。",
+  "authors": [
+    "dadou"
+  ],
+  "contact": {
+    "homepage": "https://github.com/dadou250/dadou-banyun",
+    "sources": "https://github.com/dadou250/dadou-banyun"
+  },
+  "license": "GPL-3.0-only",
+  "icon": "assets/dadou-banyun/icon.png",
+  "environment": "client",
+  "entrypoints": {
+    "meteor": [
+      "dadou.banyun.BanyunAddon"
+    ]
+  },
+  "custom": {
+    "meteor-client:color": "242,193,78",
+    "modmenu": {
+      "parent": {
+        "id": "meteor-client"
+      }
+    }
+  },
+  "depends": {
+    "java": ">=${jdk_version}",
+    "minecraft": "${minecraft_version}",
+    "meteor-client": "*"
+  },
+  "recommends": {
+    "baritone": "*"
+  }
+}
