@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "id": "dadou-pushui",
+  "version": "${version}",
+  "name": "大豆的铺水助手",
+  "description": "沿着高空的黑曜石方环走一圈，把内侧那一排铺上水，流下去围成一道水墙。",
+  "authors": [
+    "dadou"
+  ],
+  "contact": {
+    "homepage": "https://github.com/dadou250/dadou-banyun",
+    "sources": "https://github.com/dadou250/dadou-banyun"
+  },
+  "license": "GPL-3.0-only",
+  "icon": "assets/dadou-pushui/icon.png",
+  "environment": "client",
+  "entrypoints": {
+    "meteor": [
+      "dadou.pushui.PushuiAddon"
+    ]
+  },
+  "custom": {
+    "meteor-client:color": "64,164,223",
+    "modmenu": {
+      "parent": {
+        "id": "meteor-client"
+      }
+    }
+  },
+  "depends": {
+    "java": ">=21",
+    "minecraft": "${minecraft_version}",
+    "meteor-client": "*"
+  }
+}

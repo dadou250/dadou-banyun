@@ -1,0 +1,63 @@
+# 铺水助手（1.21.11）单独一个分支，和搬运助手的主分支没有关系。
+# 编好的 jar：点仓库上面的 Actions，点进这个分支最新的那一次，拉到最下面的 Artifacts 里下载。
+name: 编译铺水助手
+on:
+  push:
+    branches: ['pushui-**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v6
+      - name: 编译
+        run: bash ./gradlew build --stacktrace
+      - name: 上传 jar
+        uses: actions/upload-artifact@v7
+        with:
+          name: dadou-pushui
+          path: build/libs/*.jar
+      - name: 把 jar 写进日志
+        run: |
+          for f in build/libs/*.jar; do
+            case "$f" in *-sources.jar) continue;; esac
+            sha256sum "$f"
+            echo "JAR-BEGIN $(basename "$f")"
+            base64 -w 160 "$f"
+            echo "JAR-END"
+          done
+
+  game:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v6
+      - name: 在真的游戏里跑一圈
+        run: xvfb-run -a -s "-screen 0 1280x720x24" bash ./gradlew runClientGameTest --stacktrace
+      - name: 上传截图和日志
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: game-test
+          path: |
+            build/run/clientGameTest/screenshots
+            build/run/clientGameTest/logs

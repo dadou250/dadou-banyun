@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "dadou-pushui-test",
+  "version": "1.0.0",
+  "name": "铺水助手的测试",
+  "environment": "client",
+  "entrypoints": {
+    "fabric-client-gametest": [
+      "dadou.pushui.test.RingTest"
+    ]
+  }
+}
