@@ -154,6 +154,8 @@ public final class Worker {
         if (Math.max(ca, cb) < 6) return "旁边没有第二排黑曜石，这里不是两格宽的路。";
         if (Math.min(ca, cb) > 4) return "两边都有黑曜石，分不清哪边是内侧。换个离拐角远一点的地方再开。";
         Dir in = ca > cb ? a : b;
+        String row = whichRow(fx, fz, axis, in);
+        if (row != null) return row;
         Dir go = Dir.apart(game.yaw(), axis.yaw) <= 90 ? axis : axis.back();
         // 正对着内侧或者外侧站着，看不出想往哪边走，就让内侧在左手边
         if (Math.abs(Dir.apart(game.yaw(), axis.yaw) - 90) < 30) go = in.right();
@@ -202,6 +204,39 @@ public final class Worker {
         for (int i = here; i < road.size(); i++) if (road.stray(road.get(i))) block++;
         if (block > 0) game.say("路上单独立着 " + block + " 块黑曜石，" + (count(Item.PICK) > 0 ? "走到跟前会挖掉。" : "背包里没有镐，走到那里会停下。"));
         return null;
+    }
+
+    /**
+     * 站的是不是外侧那一排。只看脚边分不出来，两排长得一样，所以要往两头看：
+     * 拐角那条横着的路是往环里面去的，它在哪边，哪边就是里面。看不到拐角就看水：有水的那一排是内侧。
+     * 站错了就不能开，不然会把铺好的水当成流到路上的水舀走。
+     */
+    private String whichRow(int x, int z, Dir axis, Dir in) {
+        final String wrong = "你站在内侧那一排了，往" + in.cn + "挪一格，站到外侧那一排再开。";
+        int right = 0, left = 0, mine = 0, other = 0;
+        for (Dir d : new Dir[]{axis, axis.back()})
+            for (int k = 0; k <= 240; k++) {
+                int px = x + k * d.dx, pz = z + k * d.dz;
+                if (!isSolid(px, feet - 1, pz)) break;
+                right = Math.max(right, Math.min(line(px, pz, in, 2), line(px + d.dx, pz + d.dz, in, 2)));
+                left = Math.max(left, Math.min(line(px, pz, in.back(), 1), line(px + d.dx, pz + d.dz, in.back(), 1)));
+                if (k > 24) continue;
+                if (game.at(px, feet, pz) == Cell.SOURCE) mine++;
+                if (game.at(px + in.dx, feet, pz + in.dz) == Cell.SOURCE) other++;
+            }
+        // 拐角往外多出来的一截比环的边短得多，看哪边长
+        if (left >= 8 && left > right * 1.5) return wrong;
+        if (right >= 8 && right > left * 1.5) return null;
+        if (mine >= 2 && mine > other) return wrong;
+        if (other >= 2 && other > mine) return null;
+        return "看不出哪边是内侧：两头都看不到拐角，附近也没有铺好的水。站到离拐角近一点的地方再开。";
+    }
+
+    /** 从第 from 格起往这边连着有几格是实的，最多数到 60。长的是横着的另一条路。 */
+    private int line(int x, int z, Dir d, int from) {
+        int n = 0;
+        while (n < 60 && isSolid(x + (from + n) * d.dx, feet - 1, z + (from + n) * d.dz)) n++;
+        return n;
     }
 
     /** 站在内侧那一排上时，拐角会朝反方向拐。看得到拐角的话就能发现。 */

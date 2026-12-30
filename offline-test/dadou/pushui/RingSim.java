@@ -97,7 +97,55 @@ public final class RingSim {
             g.settle(60);
             g.stand(n - 5, 0, 90);
         }
+        if (kind.contains("moved")) { // 站错排开过一次：内侧舀掉了几格，倒到了外侧
+            int m = n - 9;
+            for (int i = 0; i < 9; i++) if (i % 4 != 3) g.put(new Sim.P(m - i, Sim.FEET, 1), Sim.AIR);
+            for (int i = 2; i < 8; i++) g.src(m - i, 0);
+            g.settle(60);
+            g.stand(kind.contains("west") ? m - 10 : kind.contains("inside") ? m - 4 : m + 2, 0, 90);
+        }
         return g;
+    }
+
+    /** 站错排、看不清方向的时候不能开。 */
+    static void refuse() {
+        int bad = 0;
+        for (int size : new int[]{61, 241}) for (int view : new int[]{48, 100, 200, 1000}) for (int side = 0; side < 4; side++) for (int row = 0; row < 2; row++) for (int p = 6; p < size - 6; p += 7) for (int back = 0; back < 2; back++) for (int wet = 0; wet < 2; wet++) {
+            Sim g = new Sim(1);
+            g.ring(size, 16);
+            if (wet > 0) for (int i = 3; i < size - 3; i++) if (Math.abs(i - p) < 20) {
+                int[] c = at(side, i, 1, size);
+                g.world.put(new Sim.P(c[0], Sim.FEET, c[1]), Sim.WATER);
+            }
+            g.give(0, Item.WATER, 1);
+            g.give(1, Item.EMPTY, 16);
+            g.give(2, Item.BLOCK, 64);
+            g.view = view;
+            int[] c = at(side, p, row, size);
+            g.stand(c[0], c[1], (side % 2 == 0 ? 90 : 0) + back * 180);
+            Worker w = new Worker(g, new Worker.Cfg());
+            g.sync();
+            String no = w.start();
+            boolean ok = row == 1 ? no != null : no == null || no.startsWith("看不出") && wet == 0 && view < 121 || no.startsWith("这里是拐角") || no.contains("分不清");
+            // 开起来了的话，内侧一定要认对
+            if (no == null) {
+                int[] in = at(side, p, 1, size);
+                ok &= w.road().get(w.here()).ix() == in[0] && w.road().get(w.here()).iz() == in[1];
+            }
+            if (!ok && ++bad <= 10) System.out.println("认错了：大小 " + size + " 看见 " + view + " 边 " + side + " 排 " + row + " 位置 " + p + " 朝向 " + back + " 水 " + wet + "：" + no);
+        }
+        System.out.println(bad == 0 ? "站的位置：都认对了" : "站的位置：错了 " + bad + " 种");
+        if (bad > 0) System.exit(1);
+    }
+
+    /** 第几条边上第 i 格，row 0 是外侧那一排，1 是内侧。 */
+    private static int[] at(int side, int i, int row, int size) {
+        return switch (side) {
+            case 0 -> new int[]{i, row};
+            case 1 -> new int[]{size - 1 - row, i};
+            case 2 -> new int[]{i, size - 1 - row};
+            default -> new int[]{row, i};
+        };
     }
 
     /** 之前手动做水点的办法：里侧垫一块，人走的那一排上立一块挡水。 */
@@ -160,6 +208,10 @@ public final class RingSim {
 
     public static void main(String[] a) {
         String kind = a.length > 0 ? a[0] : "plain";
+        if (kind.equals("refuse")) {
+            refuse();
+            return;
+        }
         int runs = a.length > 1 ? Integer.parseInt(a[1]) : 1;
         n = a.length > 2 ? Integer.parseInt(a[2]) : 61;
         boolean trace = a.length > 3;
