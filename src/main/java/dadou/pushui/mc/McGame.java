@@ -84,10 +84,18 @@ public final class McGame implements Game {
         return s.isFullCube(mc.world, pos) ? Cell.SOLID : Cell.JUNK;
     }
 
+    /** 从开始刷怪到天亮把怪晒死。 */
+    private static final int DUSK = 12800, DAWN = 23200;
+
     @Override
     public boolean dark() {
-        long t = Math.floorMod(mc.world.getTimeOfDay(), 24000L);
-        return t > 12800 && t < 23200 || mc.world.isThundering();
+        return left() < 0 || mc.world.isThundering();
+    }
+
+    /** 离天黑还有多少刻。现在就是晚上的话是负的，离天亮还有多少刻。 */
+    public int left() {
+        int t = (int) Math.floorMod(mc.world.getTimeOfDay(), 24000L);
+        return t >= DAWN ? 24000 - t + DUSK : t < DUSK ? DUSK - t : t - DAWN;
     }
 
     @Override

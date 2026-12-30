@@ -146,9 +146,16 @@ public final class Worker {
         }
         if (axis == null || longest < 6) return "看不出路是哪个方向的。站到方环外侧那一排、离拐角远一点的地方再开。";
         Dir a = axis.right(), b = axis.left();
-        boolean ra = isSolid(fx + a.dx, fl, fz + a.dz), rb = isSolid(fx + b.dx, fl, fz + b.dz);
-        if (ra == rb) return ra ? "两边都有黑曜石，分不清哪边是内侧。换个离拐角远一点的地方再开。" : "旁边没有第二排黑曜石，这里不是两格宽的路。";
-        Dir in = ra ? a : b;
+        // 旁边哪一边是第二排：前后各看几格，零星垫的一两块不算
+        int ca = 0, cb = 0;
+        for (int k = -6; k <= 6; k++) {
+            int x = fx + k * axis.dx, z = fz + k * axis.dz;
+            if (isSolid(x + a.dx, fl, z + a.dz)) ca++;
+            if (isSolid(x + b.dx, fl, z + b.dz)) cb++;
+        }
+        if (Math.max(ca, cb) < 6) return "旁边没有第二排黑曜石，这里不是两格宽的路。";
+        if (Math.min(ca, cb) > 4) return "两边都有黑曜石，分不清哪边是内侧。换个离拐角远一点的地方再开。";
+        Dir in = ca > cb ? a : b;
         Dir go = Dir.apart(game.yaw(), axis.yaw) <= 90 ? axis : axis.back();
         // 正对着内侧或者外侧站着，看不出想往哪边走，就让内侧在左手边
         if (Math.abs(Dir.apart(game.yaw(), axis.yaw) - 90) < 30) go = in.right();

@@ -133,6 +133,13 @@ public final class PushuiModule extends Module {
             return;
         }
         game = new McGame(this);
+        if (day.get() && game.dark()) {
+            int left = game.left();
+            error("%s", (left < 0 ? "现在是晚上，还要 " + (-left / 1200 + 1) + " 分钟左右才天亮" : "正在打雷，会刷怪") + "，等一下再开。一定要现在铺，就把「天黑下线」关掉。");
+            game = null;
+            toggle();
+            return;
+        }
         worker = new Worker(game, cfg());
         String no = worker.start();
         if (no != null) {
@@ -143,7 +150,7 @@ public final class PushuiModule extends Module {
         }
         count = 60;
         if (!mc.player.getOffHandStack().isOf(Items.TOTEM_OF_UNDYING)) warning("%s", "副手没有图腾，有的话先放上，更保险。");
-        info("%s", "3 秒后开始，方向不对就再按一次关掉。");
+        info("%s", "3 秒后开始，方向不对就再按一次关掉。离天黑还有 " + Math.max(0, game.left() / 1200) + " 分钟，一圈大概要 10 分钟。");
     }
 
     @Override
