@@ -1004,7 +1004,7 @@ public final class Worker {
         if (goneAt < 0) goneAt = now;
         walk(null, null, false, false);
         waitingFor = "挖掉挡路的黑曜石";
-        if (now - goneAt < reply() + 4) return true;
+        if (now - goneAt < reply() + 4 || game.quiet() < 3) return true;
         if (pickFrom >= 0 && bag.item(pickTo) == Item.PICK) {
             if (!wasIdle || now < swapAt) return true;
             swap(pickFrom, pickTo);

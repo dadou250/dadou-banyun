@@ -130,7 +130,8 @@ public final class McGame implements Game {
 
     /** 发出去的包。可能不在主线程。 */
     public void sent(Packet<?> p) {
-        int seq = p instanceof PlayerInteractItemC2SPacket i ? i.getSequence() : p instanceof PlayerInteractBlockC2SPacket b ? b.getSequence() : 0;
+        int seq = p instanceof PlayerInteractItemC2SPacket i ? i.getSequence() : p instanceof PlayerInteractBlockC2SPacket b ? b.getSequence()
+            : p instanceof PlayerActionC2SPacket a ? a.getSequence() : 0;
         if (seq <= 0) return;
         synchronized (waiting) {
             waiting.addLast(new Sent(seq, tick, System.currentTimeMillis()));
