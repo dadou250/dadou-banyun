@@ -97,10 +97,7 @@ public final class RingSim {
         boolean below = false;
         int t0 = g.tick;
         while (w.finished() == null && g.tick - t0 < limit) {
-            g.step(() -> {
-                w.tick();
-                g.sneakWas = false;
-            });
+            g.step(w::tick);
             if (g.y < Sim.FEET - 0.3) {
                 if (!below) r.falls++;
                 below = true;

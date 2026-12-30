@@ -16,6 +16,7 @@ import meteordevelopment.meteorclient.systems.modules.Modules;
 import meteordevelopment.meteorclient.utils.Utils;
 import meteordevelopment.orbit.EventHandler;
 import meteordevelopment.orbit.EventPriority;
+import net.minecraft.item.Items;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -107,6 +108,7 @@ public final class PushuiModule extends Module {
         worker = null;
         // 上次没关就下线了，这次一进来会自己打开，不能让它自己跑
         if (mc.player.age < 40) {
+            info("%s", "刚进服，要铺的话等两秒再开。");
             toggle();
             return;
         }
@@ -130,6 +132,7 @@ public final class PushuiModule extends Module {
             return;
         }
         count = 60;
+        if (!mc.player.getOffHandStack().isOf(Items.TOTEM_OF_UNDYING)) warning("%s", "副手没有图腾，有的话先放上，更保险。");
         info("%s", "3 秒后开始，方向不对就再按一次关掉。");
     }
 

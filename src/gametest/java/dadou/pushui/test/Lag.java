@@ -25,11 +25,16 @@ final class Lag extends ChannelDuplexHandler {
         this.delay = delay;
     }
 
-    static Lag install(ClientConnection c, int delay) throws ReflectiveOperationException {
+    static Lag install(ClientConnection c, int delay) {
         for (Field f : ClientConnection.class.getDeclaredFields()) {
             if (f.getType() != Channel.class) continue;
-            f.setAccessible(true);
-            Channel ch = (Channel) f.get(c);
+            Channel ch;
+            try {
+                f.setAccessible(true);
+                ch = (Channel) f.get(c);
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException(e);
+            }
             Lag lag = new Lag(delay);
             for (Map.Entry<String, ChannelHandler> e : ch.pipeline())
                 if (e.getValue() == c) {

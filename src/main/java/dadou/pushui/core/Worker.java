@@ -42,7 +42,7 @@ public final class Worker {
     }
 
     /** 眼睛比脚高多少。 */
-    private static final double EYE = 1.62;
+    static final double EYE = 1.62;
     /** 松开按键以后还会滑多远：速度的这么多倍。 */
     private static final double SLIDE = 2.2;
     private static final int FAR = 1000000;
@@ -77,6 +77,8 @@ public final class Worker {
     private int doneAt;
     /** 上一刻没有按着走路的键。换背包里的东西要先松开。 */
     private boolean idle, wasIdle;
+    /** 上次蹲着是什么时候。蹲下眼睛低一截，看到的地方就不一样，站直了几刻以后再用桶。 */
+    private int crouched = -FAR;
 
     // 装水
     private int point = -1, target = -1, dud;
@@ -162,7 +164,7 @@ public final class Worker {
         for (int k = 0; k < back; k++) if (!road.grow()) return "这段路认不出来：" + road.end();
         here = back;
         first = back;
-        from = back;
+        from = 0;
         if (!road.edge(road.get(here))) return "这里是拐角，内侧没有悬空的地方。往旁边挪几格再开。";
         while (road.size() < here + 260 && road.grow()) { /* 往前认到看不见为止 */ }
         String wrong = wrongSide();
@@ -180,7 +182,7 @@ public final class Worker {
         falling = false;
         locate();
         int left = 0, known = 0;
-        for (int i = first; i < road.size(); i++) {
+        for (int i = from; i < road.size(); i++) {
             Step s = road.get(i);
             if (!road.edge(s)) continue;
             known++;
@@ -537,6 +539,7 @@ public final class Worker {
 
     private void walk(Dir a, Dir b, boolean sneak, boolean jump) {
         idle = a == null && b == null;
+        if (sneak) crouched = now;
         game.walk(a, b, sneak, jump);
     }
 
@@ -544,9 +547,9 @@ public final class Worker {
         look(d.yaw, (float) pitch);
     }
 
-    /** 视角摆好以后，服务器已经知道了。 */
+    /** 视角摆好了，也站直了，服务器都已经知道了。 */
     private boolean aimed() {
-        return now > aimedAt;
+        return now > aimedAt && now - crouched >= 4;
     }
 
     /** 看向一个点。 */
@@ -633,7 +636,7 @@ public final class Worker {
         double left = Math.abs(k - here) - off, v = d.along(game.vx(), game.vz());
         boolean brake = (stop || k != j || k == here) && left <= v * SLIDE + 0.02;
         if (brake) walk(null, fix, fix != null, false);
-        else walk(d, fix, left < 0.35 && (stop || k != j), false);
+        else walk(d, fix, false, false);
         return false;
     }
 
@@ -646,7 +649,7 @@ public final class Worker {
 
     // ------------------------------------------------------------------ 人走的那一排上有水
 
-    private int blockedFor;
+    private int blockedFor, drains;
     private final Map<Long, Integer> drained = new HashMap<>();
 
     /**
@@ -712,6 +715,10 @@ public final class Worker {
             return;
         }
         if (!aimInto(bx, bz) || !aimed() || now < nextUse) return;
+        if (++drains > 40) {
+            finish("人走的那一排上水太多，弄不干，停下了");
+            return;
+        }
         use(slot);
         drained.put((long) bx << 32 ^ bz & 0xffffffffL, now);
         nextUse = now + 3;
@@ -843,8 +850,8 @@ public final class Worker {
             return;
         }
         face(s.in(), POUR);
-        if (!aimed() || now < nextUse) {
-            go(j, true);
+        if (!aimed() || now < nextUse) { // 马上就能倒了，松开按键滑一下，不用蹲
+            walk(null, null, false, false);
             return;
         }
         use(waterSlot());
@@ -1044,12 +1051,12 @@ public final class Worker {
             leaveRefill();
             return;
         }
-        if (here != st || Math.abs(along) > 0.24 || Math.abs(inward) > 0.2 || !still()) {
+        if (here != st || Math.abs(along) > 0.26 || Math.abs(inward) > 0.2) {
             go(st, true);
-            if (here != st || Math.abs(along) > 0.24 || Math.abs(inward) > 0.2) return;
-            if (!still()) return;
+            return;
         }
         walk(null, null, false, false);
+        if (!still()) return;
 
         // 外侧先垫，服务器认了再垫内侧，顺序不能反，不然水会流到人走的这一排
         if (!road.solid(s.ox(), s.oz()) || hanging && hangX == s.ox() && hangZ == s.oz()) {

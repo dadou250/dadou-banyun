@@ -446,6 +446,7 @@ public final class Sim implements Game {
             double a = rnd.nextDouble() * 6.28;
             knock(Math.cos(a) * pushSide, Math.sin(a) * pushSide);
         }
+        crouch = sneak;
         w1 = w2 = null;
         sneak = jump = false;
         work.run();
@@ -726,7 +727,7 @@ public final class Sim implements Game {
         int s = ++seq, h = hand;
         uses++;
         lastUse = tick;
-        double eye = y + (sneakWas ? 1.27 : 1.62);
+        double eye = y + (crouch ? 1.27 : 1.62);
         if (cItem[h] == Item.WATER) {
             Hit t = ray(seen, x, eye, z, a, b, false);
             if (t != null && t.before != null) {
@@ -751,7 +752,8 @@ public final class Sim implements Game {
         up(s, () -> serverUse(a, b));
     }
 
-    boolean sneakWas;
+    /** 上一刻按着潜行，这一刻眼睛还是低的。 */
+    boolean crouch;
 
     @Override
     public void swap(int slot, int hot) {
