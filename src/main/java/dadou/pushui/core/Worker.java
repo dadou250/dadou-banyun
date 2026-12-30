@@ -501,6 +501,11 @@ public final class Worker {
             if (game.danger() < cfg.guard) {
                 sword();
                 game.fight();
+                if (game.danger() < 3.2 && now - caughtAt < 100) { // 先把旁边的打掉再跳，不然刚跳上去又被撞下来
+                    walk(null, null, true, false);
+                    game.hit();
+                    return true;
+                }
             }
             if (now - caughtAt < game.ping() + 6) walk(null, null, true, false);
             else {
