@@ -152,7 +152,7 @@ public final class McGame implements Game {
         if (now - heard > 2500) return true;
         synchronized (waiting) {
             // 有的插件会吞掉回话，等太久就不等了
-            while (!waiting.isEmpty() && now - waiting.peekFirst().at > 6000) waiting.removeFirst();
+            while (!waiting.isEmpty() && now - waiting.peekFirst().at > 3500) waiting.removeFirst();
             return !waiting.isEmpty() && now - waiting.peekFirst().at > 1500;
         }
     }

@@ -27,6 +27,8 @@ public final class Worker {
     public static final class Cfg {
         /** 两次用桶至少隔几刻。 */
         public int gap = 3;
+        /** 换背包里的格子，两下至少隔几刻。太快服务器可能不认。 */
+        public int click = 2;
         /** 铺够多少格就停，0 是不限。 */
         public int limit = 0;
         /** 天黑、打雷就下线。 */
@@ -760,8 +762,7 @@ public final class Worker {
             if (c == Cell.UNKNOWN) return -1;
             if (pending(i)) continue;
             if (c == Cell.SOLID || c == Cell.JUNK) {
-                skip.add(i);
-                game.warn("第 " + (i - first) + " 格的内侧有东西占着，跳过");
+                if (skip.add(i)) game.log("第 " + (i - first) + " 格的内侧有东西占着，跳过");
                 continue;
             }
             return i;
@@ -799,14 +800,16 @@ public final class Worker {
                 doneAt = now;
                 return;
             }
-            int gaps = 0, dark = 0;
+            int gaps = 0, dark = 0, taken = 0;
             for (int i = from; i < road.size(); i++) {
                 Step s = road.get(i);
                 if (!road.edge(s)) continue;
-                if (road.water(s) == Cell.UNKNOWN) dark++;
-                else if (road.water(s) != Cell.SOURCE) gaps++;
+                Cell c = road.water(s);
+                if (c == Cell.UNKNOWN) dark++;
+                else if (c == Cell.SOLID || c == Cell.JUNK) taken++;
+                else if (c != Cell.SOURCE) gaps++;
             }
-            finish("铺完了，一共铺了 " + mine.size() + " 格（" + road.end() + "）" + (gaps > 0 ? "，还有 " + gaps + " 格没水，要看一下" : "") + (dark > 0 ? "，有 " + dark + " 格太远看不见" : ""));
+            finish("铺完了，一共铺了 " + mine.size() + " 格（" + road.end() + "）" + (gaps > 0 ? "，还有 " + gaps + " 格没水，要看一下" : "") + (taken > 0 ? "，" + taken + " 格内侧有别的东西占着，没管" : "") + (dark > 0 ? "，有 " + dark + " 格太远看不见" : ""));
             return;
         }
         doneAt = now;
@@ -925,7 +928,7 @@ public final class Worker {
         if (to < 0) for (int i = 8; i >= 0; i--) if (game.item(i) == Item.NONE) to = i;
         if (from < 0 || to < 0) return false;
         game.swap(from, to);
-        swapAt = now + 1;
+        swapAt = now + cfg.click;
         return true;
     }
 
@@ -940,7 +943,7 @@ public final class Worker {
             if (to < 0) return -1;
             if (now >= swapAt) {
                 game.swap(i, to);
-                swapAt = now + 1;
+                swapAt = now + cfg.click;
             }
             return -1;
         }

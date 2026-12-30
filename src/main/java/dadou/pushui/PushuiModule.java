@@ -50,6 +50,15 @@ public final class PushuiModule extends Module {
         .build()
     );
 
+    private final Setting<Integer> click = sg.add(new IntSetting.Builder()
+        .name("click-换桶间隔")
+        .description("在背包和快捷栏之间换水桶，两下至少隔几刻。")
+        .defaultValue(2)
+        .range(1, 20)
+        .sliderRange(1, 10)
+        .build()
+    );
+
     private final Setting<Boolean> day = sg.add(new BoolSetting.Builder()
         .name("day-only-天黑下线")
         .description("天黑或者打雷会刷怪，自动下线。天亮再上来接着铺。")
@@ -96,6 +105,7 @@ public final class PushuiModule extends Module {
         Worker.Cfg c = new Worker.Cfg();
         c.limit = once >= 0 ? once : limit.get();
         c.gap = gap.get();
+        c.click = click.get();
         c.dayOnly = day.get();
         c.quitBelow = quit.get();
         c.keepShield = shield.get();
