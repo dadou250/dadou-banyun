@@ -608,8 +608,9 @@ public final class Worker {
                 return true;
             }
             double rest = along + v * SLIDE;
-            Dir d = !stop && Math.abs(along) < 0.3 ? null : rest > 0.09 ? f.back() : rest < -0.09 ? f : null;
-            walk(d, side(), true, false);
+            Dir d = rest > 0.09 ? f.back() : rest < -0.09 ? f : null;
+            // 只差一点点的时候才蹲着慢慢挪
+            walk(d, side(), stop && Math.abs(rest) < 0.22, false);
             return false;
         }
         boolean up = j > here;
