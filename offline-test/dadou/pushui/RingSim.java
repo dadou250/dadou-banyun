@@ -12,7 +12,7 @@ public final class RingSim {
     static final class Result {
         boolean ok;
         String why = "", end;
-        int ticks, poured, blocks, falls, gaps, wet, missed, swaps;
+        int ticks, poured, blocks, falls, gaps, wet, missed, swaps, dug;
         double maxIn, maxOut;
     }
 
@@ -69,7 +69,7 @@ public final class RingSim {
         g.give(6, Item.BLOCK, 58);
         g.give(8, Item.EMPTY, 1);
         g.give(9, Item.OTHER, 61);
-        g.give(10, Item.OTHER, 1);
+        g.give(10, Item.PICK, 1);
         g.give(20, Item.BLOCK, 64);
         g.give(21, Item.BLOCK, 64);
         g.give(22, Item.BLOCK, 64);
@@ -79,10 +79,26 @@ public final class RingSim {
             g.put(new Sim.P(at + 3, Sim.FLOOR, 2), Sim.ROCK);
             g.src(at + 3, 1);
             g.src(at - 2, 0);
+            stray(g, at + 9); // 起点后面的不用管
+            stray(g, at - 7);
+            stray(g, at - 11);
             g.settle(60);
         }
         g.stand(at + (kind.contains("mess") ? 1 : 0), 0, 90);
+        if (kind.contains("hut")) { // 从小屋门口开始，沿着铺好的那段走过去，路上有挡路的
+            stray(g, n - 9);
+            stray(g, n - 13);
+            g.settle(60);
+            g.stand(n - 5, 0, 90);
+        }
         return g;
+    }
+
+    /** 之前手动做水点的办法：里侧垫一块，人走的那一排上立一块挡水。 */
+    private static void stray(Sim g, int x) {
+        g.put(new Sim.P(x, Sim.FLOOR, 2), Sim.ROCK);
+        g.world.put(new Sim.P(x, Sim.FEET, 0), Sim.ROCK);
+        g.src(x, 1);
     }
 
     static Result run(Sim g, Worker.Cfg cfg, int n, int limit, boolean trace) {
@@ -96,7 +112,9 @@ public final class RingSim {
         }
         boolean below = false;
         int t0 = g.tick;
+        boolean clip = g.clip;
         while (w.finished() == null && g.tick - t0 < limit) {
+            g.clip = clip && w.clip();
             g.step(w::tick);
             if (g.y < Sim.FEET - 0.3) {
                 if (!below) r.falls++;
@@ -118,6 +136,7 @@ public final class RingSim {
         r.ticks = g.tick - t0;
         r.poured = w.done();
         r.blocks = w.blocksUsed();
+        r.dug = g.dug;
         r.missed = g.missed;
         r.swaps = g.swaps;
         g.push = g.monster = 0;
@@ -154,6 +173,8 @@ public final class RingSim {
             if (kind.contains("mob")) g.monster = 0.003;
             if (kind.contains("near")) g.view = 48;
             if (kind.contains("noclip")) g.clip = false;
+            g.digNeed = s % 2 == 0 ? 43 : 167;
+            if (kind.contains("nopick")) g.give(10, Item.OTHER, 1);
             Result r = run(g, cfg, n, 400 * n, trace);
             sum += r.ticks;
             in = Math.max(in, r.maxIn);
@@ -165,7 +186,7 @@ public final class RingSim {
                 System.out.println("第 " + s + " 次没过：" + r.why + "（铺了 " + r.poured + "，掉下去 " + r.falls + " 次）");
                 if (bad <= 2) for (String t : g.said.subList(Math.max(0, g.said.size() - 12), g.said.size())) System.out.println("    " + t);
             } else if (runs == 1) {
-                System.out.printf("过了：铺 %d 格，用 %d 刻（%.1f 分钟），黑曜石 %d 块，换格子 %d 次，舀空 %d 次%n", r.poured, r.ticks, r.ticks / 1200.0, r.blocks, r.swaps, r.missed);
+                System.out.printf("过了：铺 %d 格，用 %d 刻（%.1f 分钟），黑曜石 %d 块，换格子 %d 次，舀空 %d 次，挖掉挡路的 %d 块%n", r.poured, r.ticks, r.ticks / 1200.0, r.blocks, r.swaps, r.missed, r.dug);
                 g.said.forEach(t -> System.out.println("    " + t));
             }
         }

@@ -6,6 +6,7 @@ import dadou.pushui.core.Game;
 import meteordevelopment.meteorclient.mixininterface.IClientPlayerInteractionManager;
 import meteordevelopment.meteorclient.systems.modules.Module;
 import meteordevelopment.meteorclient.systems.modules.Modules;
+import meteordevelopment.meteorclient.utils.world.BlockUtils;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
 import net.minecraft.client.gui.screen.ingame.HandledScreen;
@@ -84,6 +85,12 @@ public final class McGame implements Game {
         return s.isFullCube(mc.world, pos) ? Cell.SOLID : Cell.JUNK;
     }
 
+    @Override
+    public boolean obsidian(int x, int y, int z) {
+        BlockState s = mc.world.getBlockState(pos.set(x, y, z));
+        return s.isOf(Blocks.OBSIDIAN) || s.isOf(Blocks.CRYING_OBSIDIAN);
+    }
+
     /** 从开始刷怪到天亮把怪晒死。 */
     private static final int DUSK = 12800, DAWN = 23200;
 
@@ -158,6 +165,13 @@ public final class McGame implements Game {
     public int quiet() {
         synchronized (waiting) {
             return waiting.isEmpty() ? tick - quietAt : 0;
+        }
+    }
+
+    @Override
+    public int oldest() {
+        synchronized (waiting) {
+            return waiting.isEmpty() ? -1 : waiting.peekFirst().tick;
         }
     }
 
@@ -253,6 +267,7 @@ public final class McGame implements Game {
         if (s.isOf(Items.BUCKET)) return Item.EMPTY;
         if (s.isOf(Items.OBSIDIAN) || s.isOf(Items.CRYING_OBSIDIAN)) return Item.BLOCK;
         if (s.isOf(Items.ENCHANTED_GOLDEN_APPLE) || s.isOf(Items.GOLDEN_APPLE)) return Item.APPLE;
+        if (s.isOf(Items.NETHERITE_PICKAXE) || s.isOf(Items.DIAMOND_PICKAXE)) return Item.PICK;
         return s.isIn(ItemTags.SWORDS) ? Item.SWORD : Item.OTHER;
     }
 
@@ -355,6 +370,11 @@ public final class McGame implements Game {
         inv.setStack(slot, b);
         inv.setStack(OFFHAND, a);
         mc.getNetworkHandler().sendPacket(new PlayerActionC2SPacket(PlayerActionC2SPacket.Action.SWAP_ITEM_WITH_OFFHAND, BlockPos.ORIGIN, Direction.DOWN));
+    }
+
+    @Override
+    public void dig(int x, int y, int z) {
+        BlockUtils.breakBlock(new BlockPos(x, y, z), true);
     }
 
     @Override

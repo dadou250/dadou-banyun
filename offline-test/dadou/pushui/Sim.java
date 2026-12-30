@@ -239,6 +239,7 @@ public final class Sim implements Game {
             sShield = 0;
             down(() -> shield = 0);
         }
+        tellChanged();
         for (P p : dirty) {
             byte v = b(p);
             down(() -> clientBlock(p, v));
@@ -253,6 +254,14 @@ public final class Sim implements Game {
     @Override
     public int quiet() {
         return acked < seq ? 0 : tick - quietAt;
+    }
+
+    /** 每个动作是哪一刻发的。 */
+    final Map<Integer, Integer> sentAt = new HashMap<>();
+
+    @Override
+    public int oldest() {
+        return acked < seq ? sentAt.get(acked + 1) : -1;
     }
 
     private void sendAck(int seq) {
@@ -272,16 +281,43 @@ public final class Sim implements Game {
     private void set(int slot, Item it, int n) {
         sItem[slot] = n == 0 ? Item.NONE : it;
         sCount[slot] = n;
-        tell(slot);
     }
 
+    /**
+     * 背包怎么同步，照原版：服务器记着客户端应该看到什么（t 开头的），每刻末尾有不一样的就发那一格；
+     * 用桶成功了马上重发整个背包；每发一次编号加一。
+     * 客户端换格子时带着自己看到的编号，对不上的话，服务器照样换，但是也重发整个背包。
+     * 所以连着动的时候，客户端看到的背包会一下子退回去一点，不能当真。
+     */
+    int sRev, cRev;
+    final Item[] tItem = new Item[36];
+    final int[] tCount = new int[36];
+
     private void tell(int slot) {
-        Item i = sItem[slot];
-        int c = sCount[slot];
+        Item i = tItem[slot] = sItem[slot];
+        int c = tCount[slot] = sCount[slot], rev = ++sRev;
         down(() -> {
             cItem[slot] = i;
             cCount[slot] = c;
+            cRev = rev;
         });
+    }
+
+    private void tellAll() {
+        System.arraycopy(sItem, 0, tItem, 0, 36);
+        System.arraycopy(sCount, 0, tCount, 0, 36);
+        Item[] i = sItem.clone();
+        int[] c = sCount.clone();
+        int rev = ++sRev;
+        down(() -> {
+            System.arraycopy(i, 0, cItem, 0, 36);
+            System.arraycopy(c, 0, cCount, 0, 36);
+            cRev = rev;
+        });
+    }
+
+    private void tellChanged() {
+        for (int i = 0; i < 36; i++) if (tItem[i] != sItem[i] || tCount[i] != sCount[i]) tell(i);
     }
 
     // ------------------------------------------------------------------ 看过去指着哪一格
@@ -312,13 +348,17 @@ public final class Sim implements Game {
             sEat = 0;
             return;
         }
-        if (rnd.nextDouble() < reject) return;
+        if (rnd.nextDouble() < reject) {
+            if (rnd.nextBoolean()) tellAll();
+            return;
+        }
         if (it == Item.WATER) {
             Hit h = ray(world, sx, eye, sz, yaw, pitch, false);
             if (h == null || h.before == null) return;
             pours.add(new int[]{h.before.x, h.before.y, h.before.z});
             put(h.before, WATER);
             set(sHand, Item.EMPTY, 1);
+            tellAll();
         } else if (it == Item.EMPTY) {
             Hit h = ray(world, sx, eye, sz, yaw, pitch, true);
             if (h == null || !h.fluid) {
@@ -334,6 +374,7 @@ public final class Sim implements Game {
                 if (f < 0) lost++;
                 else set(f, Item.WATER, 1);
             }
+            tellAll();
         }
     }
 
@@ -371,6 +412,7 @@ public final class Sim implements Game {
     }
 
     private void up(int seq, Runnable r) {
+        if (seq > 0) sentAt.put(seq, tick);
         up.add(new Pack(arrive(up), seq, r));
     }
 
@@ -418,8 +460,8 @@ public final class Sim implements Game {
         seen.putAll(world);
         dirty.clear();
         for (int i = 0; i < 36; i++) {
-            cItem[i] = sItem[i];
-            cCount[i] = sCount[i];
+            cItem[i] = tItem[i] = sItem[i];
+            cCount[i] = tCount[i] = sCount[i];
         }
         sx = x;
         sy = y;
@@ -728,6 +770,45 @@ public final class Sim implements Game {
         });
     }
 
+    @Override
+    public boolean obsidian(int bx, int by, int bz) {
+        return seen.getOrDefault(new P(bx, by, bz), AIR) == ROCK;
+    }
+
+    private P digging;
+    private int digFor, digLast;
+    /** 挖一块要几刻。没附魔的下界合金镐是 167，效率五是 43。 */
+    int digNeed = 167, dug;
+
+    @Override
+    public void dig(int bx, int by, int bz) {
+        P p = new P(bx, by, bz);
+        if (cItem[hand] != Item.PICK) throw new IllegalStateException("没拿镐就挖");
+        Hit h = ray(seen, x, y + (crouch ? 1.27 : 1.62), z, yaw, pitch, false);
+        if (h == null || !h.p.equals(p)) throw new IllegalStateException("没看着要挖的那块");
+        if (!p.equals(digging) || digLast < tick - 1) digFor = 0;
+        digging = p;
+        digLast = tick;
+        if (++digFor < digNeed) return;
+        digging = null;
+        dug++;
+        int s = ++seq;
+        predict(p, AIR, s);
+        up(s, () -> {
+            if (rnd.nextDouble() < reject * 5) {
+                dirty.add(p);
+                return;
+            }
+            put(p, AIR);
+            if (rnd.nextBoolean()) return; // 掉下去没捡到
+            for (Item w : new Item[]{Item.BLOCK, Item.NONE})
+                for (int i = 0; i < 36; i++) if (sItem[i] == w && sCount[i] < 64) {
+                    set(i, Item.BLOCK, sCount[i] + 1);
+                    return;
+                }
+        });
+    }
+
     int lastUse = -100, uses;
 
     @Override
@@ -757,7 +838,7 @@ public final class Sim implements Game {
                     }
                 }
             }
-        } else throw new IllegalStateException("手里拿着 " + cItem[h] + " 就去用");
+        } // 看到的背包退回去了，手里显示的是别的：包还是会发，服务器按它自己的来
         up(s, () -> serverUse(a, b));
     }
 
@@ -775,6 +856,7 @@ public final class Sim implements Game {
         cItem[hot] = i;
         cCount[hot] = c;
         Item gs = cItem[slot], gh = cItem[hot];
+        int rev = cRev, ns = cCount[slot], nh = cCount[hot];
         up(0, () -> {
             Item j = sItem[slot];
             int d = sCount[slot];
@@ -782,8 +864,12 @@ public final class Sim implements Game {
             sCount[slot] = sCount[hot];
             sItem[hot] = j;
             sCount[hot] = d;
-            if (sItem[slot] != gs) tell(slot);
-            if (sItem[hot] != gh) tell(hot);
+            tItem[slot] = gs;
+            tCount[slot] = ns;
+            tItem[hot] = gh;
+            tCount[hot] = nh;
+            if (rev != sRev) tellAll();
+            else tellChanged();
         });
     }
 

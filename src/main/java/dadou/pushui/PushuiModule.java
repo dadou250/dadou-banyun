@@ -207,7 +207,7 @@ public final class PushuiModule extends Module {
     /** 站在边上不会滑出去，和一直蹲着一样，但是走得快。 */
     @EventHandler
     private void onLedge(ClipAtLedgeEvent event) {
-        if (worker != null) event.setClip(true);
+        if (worker != null && worker.clip()) event.setClip(true);
     }
 
     @EventHandler

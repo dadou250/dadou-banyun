@@ -27,6 +27,13 @@ public final class RingTest implements FabricClientGameTest {
         w.setBlockState(new BlockPos(x, FLOOR, z), Blocks.OBSIDIAN.getDefaultState());
     }
 
+    /** 手动铺水时留下的：里侧垫一块，人走的那一排上立一块挡水。 */
+    private static void stray(ServerWorld w, int x) {
+        rock(w, x, 2);
+        w.setBlockState(new BlockPos(x, FEET, 0), Blocks.OBSIDIAN.getDefaultState());
+        water(w, x, 1);
+    }
+
     private static void water(ServerWorld w, int x, int z) {
         w.setBlockState(new BlockPos(x, FEET, z), Blocks.WATER.getDefaultState());
     }
@@ -63,6 +70,8 @@ public final class RingTest implements FabricClientGameTest {
                     ServerWorld w = server.getOverworld();
                     rock(w, start + 3, 2); // 里侧垫了、外侧没垫，水会流到人走的那一排
                     water(w, start - 2, 0); // 倒错在外侧的一格
+                    stray(w, start - 5); // 前面的要挖掉
+                    stray(w, start + 8); // 后面的不用管
                 });
                 context.waitTicks(80);
             }

@@ -54,6 +54,8 @@ public final class Road {
     private final Map<Long, Integer> index = new HashMap<>();
     private final Set<Long> hung = new HashSet<>();
     private int turned = 100;
+    /** 路上单独立着的黑曜石。算在路里，走到跟前再挖。 */
+    private final Set<Long> strays = new HashSet<>();
     private String end;
     private boolean waiting;
 
@@ -83,6 +85,25 @@ public final class Road {
     /** 路到头的原因。还没到头是 null。 */
     public String end() {
         return end;
+    }
+
+    /** 这一格路上立着的那块，是认路时看准了可以挖的。 */
+    public boolean stray(Step s) {
+        return strays.contains(key(s.x, s.z));
+    }
+
+    /**
+     * 是不是单独立着的一块黑曜石：前后左右和上面都没有别的方块，过了它还有路。
+     * 小屋的墙、台子都是连着的，不算，不会去动。
+     */
+    public static boolean alone(Game game, int floor, int x, int z, Dir go) {
+        if (!game.obsidian(x, floor + 1, z) || game.at(x, floor + 2, z) != Cell.AIR) return false;
+        for (Dir d : Dir.values()) {
+            Cell c = game.at(x + d.dx, floor + 1, z + d.dz);
+            if (c == Cell.SOLID || c == Cell.JUNK || c == Cell.UNKNOWN) return false;
+        }
+        Cell head = game.at(x + go.dx, floor + 2, z + go.dz);
+        return game.at(x + go.dx, floor, z + go.dz) == Cell.SOLID && head != Cell.SOLID && head != Cell.JUNK;
     }
 
     /** 前面的地图还没加载出来。 */
@@ -149,7 +170,10 @@ public final class Road {
         else if (index.containsKey(key(x, z))) end = "转完一整圈了";
         else {
             Cell feet = game.at(x, floor + 1, z), head = game.at(x, floor + 2, z);
-            if (feet == Cell.SOLID || feet == Cell.JUNK || head == Cell.SOLID || head == Cell.JUNK) end = "前面有方块挡着路";
+            if (feet == Cell.SOLID || feet == Cell.JUNK || head == Cell.SOLID || head == Cell.JUNK) {
+                if (alone(game, floor, x, z, go)) strays.add(key(x, z));
+                else end = "前面有方块挡着路";
+            }
         }
         if (end != null) return false;
         turned++;

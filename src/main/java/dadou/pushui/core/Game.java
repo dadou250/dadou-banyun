@@ -21,7 +21,7 @@ public interface Game {
         UNKNOWN
     }
 
-    enum Item { NONE, WATER, EMPTY, BLOCK, APPLE, SWORD, OTHER }
+    enum Item { NONE, WATER, EMPTY, BLOCK, APPLE, SWORD, PICK, OTHER }
 
     /** 往悬空的格子放黑曜石的几种放法。服务器认哪种要试了才知道。 */
     enum Way {
@@ -42,6 +42,9 @@ public interface Game {
     int tick();
 
     Cell at(int x, int y, int z);
+
+    /** 这一格是不是黑曜石。挡路的要是黑曜石才挖，别的方块不动。 */
+    boolean obsidian(int x, int y, int z);
 
     // ------------------------------------------------------------------ 自己
 
@@ -82,6 +85,9 @@ public interface Game {
     /** 发出去的动作服务器全部回过话以后，又过了几刻。还有没回的就是 0。 */
     int quiet();
 
+    /** 还没等到回话的动作里，最早的那个是哪一刻发的。都回过话了就是 -1。 */
+    int oldest();
+
     /** 服务器好一会儿没动静了，或者开着箱子之类的界面，这时候什么都别做。 */
     boolean stuck();
 
@@ -118,6 +124,9 @@ public interface Game {
 
     /** 用手里的方块填上这一格。face 是从旁边哪个方向的方块上长出来的：那块在 (x-face, y, z-face)。没有就传 null。 */
     void place(int x, int y, int z, Dir face, Way way);
+
+    /** 用手里的镐挖这一格，要每一刻都叫，停一刻就得从头挖。 */
+    void dig(int x, int y, int z);
 
     /** 开始吃手里的东西，要一直按着；false 是松手。 */
     void eat(boolean on);
