@@ -5,7 +5,7 @@ plugins {
 val game = "1.21.11"
 
 group = "dadou.pushui"
-version = "0.1.0"
+version = "0.1.1"
 base.archivesName = "dadou-pushui"
 
 repositories {

@@ -504,8 +504,8 @@ public final class Worker {
             }
             if (now - caughtAt < game.ping() + 6) walk(null, null, true, false);
             else {
-                double[] far = {lineX - game.x(), lineZ - game.z()};
-                walk(toward(far[0], far[1]), null, false, stray > 0.35);
+                Dir up = ledge();
+                walk(up != null ? up : toward(lineX - game.x(), lineZ - game.z()), null, false, stray > 0.35);
             }
             return true;
         }
@@ -545,6 +545,24 @@ public final class Worker {
         return true;
     }
 
+    /** 比路低一格的时候，紧挨着的哪一边能跳上去。都不行是 null。 */
+    private Dir ledge() {
+        int x = (int) Math.floor(game.x()), z = (int) Math.floor(game.z());
+        Dir best = null;
+        double near = 1e9;
+        for (Dir d : Dir.values()) {
+            int cx = x + d.dx, cz = z + d.dz;
+            if (!isSolid(cx, feet - 1, cz)) continue;
+            Cell a = game.at(cx, feet, cz), b = game.at(cx, feet + 1, cz);
+            if (a == Cell.SOLID || a == Cell.JUNK || b == Cell.SOLID || b == Cell.JUNK) continue;
+            double q = Math.hypot(cx + 0.5 - lineX, cz + 0.5 - lineZ);
+            if (q >= near) continue;
+            near = q;
+            best = d;
+        }
+        return best;
+    }
+
     private boolean danger() {
         double d = game.danger();
         if (d > cfg.guard) {
@@ -560,8 +578,8 @@ public final class Worker {
             guardSince = now;
             game.log("有怪靠近，离 " + Math.round(d) + " 格");
         }
-        // 等了太久它也不过来，就接着干，贴近了再停
-        if (now - guardSince > 300 && d > 4.5) return false;
+        // 等了太久它也不过来，就接着干，贴近了再停。再久还打不着，就是够不到，不管它了
+        if (now - guardSince > 300 && d > 4.5 || now - guardSince > 600) return false;
         letGo();
         sword();
         game.fight();
