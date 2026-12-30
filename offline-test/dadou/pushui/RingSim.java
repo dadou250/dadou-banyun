@@ -1,0 +1,178 @@
+package dadou.pushui;
+
+import dadou.pushui.core.Game.Item;
+import dadou.pushui.core.Game.Way;
+import dadou.pushui.core.Worker;
+
+import java.util.HashSet;
+import java.util.List;
+
+/** 在模拟里把方环铺一圈，看铺满没有、掉下去没有、花了多久。 */
+public final class RingSim {
+    static final class Result {
+        boolean ok;
+        String why = "", end;
+        int ticks, poured, blocks, falls, gaps, wet, missed, swaps;
+        double maxIn, maxOut;
+    }
+
+    static int n = 61;
+
+    /** 水墙有几处断口：沿着内侧一圈，每一格往下看，有没有水掉下去。垫了黑曜石的地方，水要从它里面那一格掉下去。 */
+    static int gaps(Sim g, int n) {
+        int bad = 0;
+        where.setLength(0);
+        for (int i = 2; i <= n - 3; i++) {
+            bad += gap(g, i, 2, 0, 1);
+            bad += gap(g, i, n - 3, 0, -1);
+            bad += gap(g, 2, i, 1, 0);
+            bad += gap(g, n - 3, i, -1, 0);
+        }
+        return bad;
+    }
+
+    static final StringBuilder where = new StringBuilder();
+
+    private static int gap(Sim g, int x, int z, int dx, int dz) {
+        // 这一列中间有黑曜石（水点，或者掉下去时接人的那块），水会绕到里面一格掉下去
+        boolean rock = false;
+        for (int y = Sim.FLOOR; y > 310; y--) rock |= g.b(new Sim.P(x, y, z)) == Sim.ROCK;
+        if (Sim.water(g.b(new Sim.P(x, 310, z))) || rock && Sim.water(g.b(new Sim.P(x + dx, 310, z + dz)))) return 0;
+        where.append(" (").append(x).append(",").append(z).append(rock ? " 垫了" : "").append(" 上面是").append(g.b(new Sim.P(x - dx, Sim.FEET, z - dz))).append(")");
+        return 1;
+    }
+
+    /** 人走的那一排上还有几格是湿的。 */
+    static int wetLane(Sim g, int n) {
+        int bad = 0;
+        for (int i = 0; i < n; i++)
+            for (Sim.P p : new Sim.P[]{new Sim.P(i, Sim.FEET, 0), new Sim.P(i, Sim.FEET, n - 1), new Sim.P(0, Sim.FEET, i), new Sim.P(n - 1, Sim.FEET, i)})
+                if (Sim.water(g.b(p))) bad++;
+        return bad;
+    }
+
+    static Sim scene(long seed, int n, String kind) {
+        Sim g = new Sim(seed);
+        g.ring(n, 16);
+        // 右上角的小屋：从这里往西，前面一段已经铺好
+        int done = 14;
+        for (int i = 0; i < done; i++) g.src(n - 3 - i, 1);
+        // 右边那条从小屋往南，用户自己铺过一段
+        for (int i = 0; i < 12; i++) g.src(n - 2, 4 + i);
+        // 小屋挡在外侧那一排上
+        for (int k = 0; k < 2; k++) g.world.put(new Sim.P(n - 1, Sim.FEET + k, 2), Sim.ROCK);
+        int at = n - 3 - done;
+        g.give(0, Item.SWORD, 1);
+        g.give(1, Item.APPLE, 48);
+        g.give(2, Item.EMPTY, 16);
+        g.give(3, Item.WATER, 1);
+        g.give(6, Item.BLOCK, 58);
+        g.give(8, Item.EMPTY, 1);
+        g.give(9, Item.OTHER, 61);
+        g.give(10, Item.OTHER, 1);
+        g.give(20, Item.BLOCK, 64);
+        g.give(21, Item.BLOCK, 64);
+        g.give(22, Item.BLOCK, 64);
+        g.settle(80);
+        if (kind.contains("mess")) {
+            // 之前手动留下的：里侧垫了一块、外侧没垫，水流到了人走的那一排；还有一格水倒错在外侧
+            g.put(new Sim.P(at + 3, Sim.FLOOR, 2), Sim.ROCK);
+            g.src(at + 3, 1);
+            g.src(at - 2, 0);
+            g.settle(60);
+        }
+        g.stand(at + (kind.contains("mess") ? 1 : 0), 0, 90);
+        return g;
+    }
+
+    static Result run(Sim g, Worker.Cfg cfg, int n, int limit, boolean trace) {
+        Worker w = new Worker(g, cfg);
+        g.sync();
+        Result r = new Result();
+        String no = w.start();
+        if (no != null) {
+            r.why = "没开起来：" + no;
+            return r;
+        }
+        boolean below = false;
+        int t0 = g.tick;
+        while (w.finished() == null && g.tick - t0 < limit) {
+            g.step(() -> {
+                w.tick();
+                g.sneakWas = false;
+            });
+            if (g.y < Sim.FEET - 0.3) {
+                if (!below) r.falls++;
+                below = true;
+            } else below = false;
+            if (g.ground && !below) {
+                double z = g.z, x = g.x;
+                // 离外侧那一排的中线多远：往里是正的
+                double in = Math.min(Math.min(x, z), Math.min(n - x, n - z)) - 0.5;
+                if (x > -0.6) {
+                    r.maxIn = Math.max(r.maxIn, in);
+                    r.maxOut = Math.max(r.maxOut, -in);
+                }
+            }
+            if (trace && (g.tick - t0) % 20 == 0) System.out.printf("%5d 第%d格 (%.2f %.2f %.2f) %s%n", g.tick - t0, w.here(), g.x, g.y, g.z, w.status());
+            if (g.quit) break;
+        }
+        r.end = w.finished();
+        r.ticks = g.tick - t0;
+        r.poured = w.done();
+        r.blocks = w.blocksUsed();
+        r.missed = g.missed;
+        r.swaps = g.swaps;
+        g.push = g.monster = 0;
+        g.mobAt = 1e9;
+        for (int i = 0; i < 60; i++) g.step(() -> {
+        });
+        g.settle(200);
+        r.gaps = gaps(g, n);
+        r.wet = wetLane(g, n);
+        r.ok = r.end != null && r.end.startsWith("铺完了") && r.gaps == 0 && r.wet == 0 && g.y > Sim.FEET - 0.01;
+        if (!r.ok) r.why = r.end == null ? "超时：" + w.status() : r.end + "，断口 " + r.gaps + where.substring(0, Math.min(60, where.length())) + "，外侧还湿着 " + r.wet + " 格";
+        return r;
+    }
+
+    public static void main(String[] a) {
+        String kind = a.length > 0 ? a[0] : "plain";
+        int runs = a.length > 1 ? Integer.parseInt(a[1]) : 1;
+        n = a.length > 2 ? Integer.parseInt(a[2]) : 61;
+        boolean trace = a.length > 3;
+        int bad = 0;
+        long sum = 0;
+        double in = 0, out = 0;
+        int falls = 0, blocks = 0;
+        for (int s = 1; s <= runs; s++) {
+            Sim g = scene(s, n, kind);
+            Worker.Cfg cfg = new Worker.Cfg();
+            g.ackFirst = s % 2 == 0;
+            if (kind.contains("slow")) g.delay = 2 + s % 4;
+            if (kind.contains("reject")) g.reject = 0.04;
+            if (kind.contains("side")) g.ways = new HashSet<>(List.of(Way.SIDE));
+            if (kind.contains("flaky")) g.wayFail = 0.25;
+            if (kind.contains("lag")) g.lag = 0.002;
+            if (kind.contains("push")) g.push = 0.0015;
+            if (kind.contains("mob")) g.monster = 0.003;
+            if (kind.contains("near")) g.view = 48;
+            if (kind.contains("noclip")) g.clip = false;
+            Result r = run(g, cfg, n, 400 * n, trace);
+            sum += r.ticks;
+            in = Math.max(in, r.maxIn);
+            out = Math.max(out, r.maxOut);
+            falls += r.falls;
+            blocks = Math.max(blocks, r.blocks);
+            if (!r.ok) {
+                bad++;
+                System.out.println("第 " + s + " 次没过：" + r.why + "（铺了 " + r.poured + "，掉下去 " + r.falls + " 次）");
+                if (bad <= 2) for (String t : g.said.subList(Math.max(0, g.said.size() - 12), g.said.size())) System.out.println("    " + t);
+            } else if (runs == 1) {
+                System.out.printf("过了：铺 %d 格，用 %d 刻（%.1f 分钟），黑曜石 %d 块，换格子 %d 次，舀空 %d 次%n", r.poured, r.ticks, r.ticks / 1200.0, r.blocks, r.swaps, r.missed);
+                g.said.forEach(t -> System.out.println("    " + t));
+            }
+        }
+        System.out.printf("%s：%d 次里过了 %d 次，平均 %.1f 分钟，最多往里偏 %.2f、往外偏 %.2f，掉下去 %d 次，黑曜石最多 %d 块%n", kind, runs, runs - bad, sum / 1200.0 / runs, in, out, falls, blocks);
+        if (bad > 0) System.exit(1);
+    }
+}

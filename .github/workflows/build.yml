@@ -39,9 +39,38 @@ jobs:
             echo "JAR-END"
           done
 
+  offline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: 模拟里跑很多遍
+        run: |
+          offline-test/run.sh mess 3 241
+          for k in plain-slow mess side flaky reject-slow mess-flaky-lag-slow-reject mob push; do offline-test/run.sh $k 60 61; done
+
   game:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: 小环, size: 41, lag: 2, push: 0, mess: 1 }
+          - { name: 一直被撞, size: 41, lag: 2, push: 160, mess: 0 }
+          - { name: 真实大小, size: 241, lag: 2, push: 0, mess: 1 }
+    name: 真游戏 ${{ matrix.name }}
+    env:
+      PUSHUI_SIZE: ${{ matrix.size }}
+      PUSHUI_LAG: ${{ matrix.lag }}
+      PUSHUI_PUSH: ${{ matrix.push }}
+      PUSHUI_MESS: ${{ matrix.mess }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -57,7 +86,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: game-test
+          name: game-test-${{ matrix.size }}-${{ matrix.push }}
           path: |
             build/run/clientGameTest/screenshots
             build/run/clientGameTest/logs

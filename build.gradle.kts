@@ -30,6 +30,15 @@ fabricApi {
     }
 }
 
+loom {
+    runs.named("clientGameTest") {
+        // 测试里自己加延迟，要关掉它自带的同步
+        property("fabric.client.gametest.disableNetworkSynchronizer", "true")
+        for (k in listOf("size", "lag", "push", "mess", "limit")) System.getenv("PUSHUI_" + k.uppercase())?.let { property("pushui.$k", it) }
+        vmArg("-Xmx3G")
+    }
+}
+
 dependencies {
     minecraft("com.mojang:minecraft:$game")
     mappings("net.fabricmc:yarn:$game+build.3:v2")
