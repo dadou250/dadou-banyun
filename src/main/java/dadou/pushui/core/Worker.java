@@ -308,7 +308,10 @@ public final class Worker {
         wasIdle = idle;
         locate();
         if (lookOut()) return;
-        if (digging >= 0 && game.at(road.get(digging).x(), feet, road.get(digging).z()) != Cell.SOLID && dug()) return;
+        if (digging >= 0) {
+            Step d = road.get(digging);
+            if (game.at(digInner ? d.ix() : d.x(), feet, digInner ? d.iz() : d.z()) != Cell.SOLID && dug()) return;
+        }
         if (mode == Mode.REFILL) refill();
         else run();
         if (mine.size() > 0 && now - lastTold >= 1200) {
@@ -562,9 +565,25 @@ public final class Worker {
         letGo();
         sword();
         game.fight();
+        waitingFor = "有怪，先打掉";
+        // 它不过来就走过去：只沿着路走，走到够得着为止
+        if (now - guardSince > 60 && d > 2.8 && calmFor(here)) {
+            Step s = road.get(here);
+            double a = s.go().along(game.dangerX() - s.x() - 0.5, game.dangerZ() - s.z() - 0.5);
+            int to = a > 0 ? here + 1 : here - 1;
+            if (Math.abs(a) > 1.5 && dry(to)) {
+                go(to, false);
+                return true;
+            }
+        }
         walk(null, null, true, false);
-        waitingFor = "有怪，等光环打掉";
+        game.hit();
         return true;
+    }
+
+    /** 站在路中间，没偏，也没有正在垫东西。 */
+    private boolean calmFor(int i) {
+        return i > 0 && i < road.size() - 1 && !hanging && digging < 0 && stray < 0.2;
     }
 
     private void sword() {
@@ -760,11 +779,15 @@ public final class Worker {
         }
         if (c == Cell.SOLID || c == Cell.JUNK) {
             blockedFor--;
-            if (road.stray(road.get(n))) dig(n);
+            if (road.stray(road.get(n))) dig(n, false);
             else finish("第 " + (n - first) + " 格有方块挡着路，停下了");
             return;
         }
         waitingFor = "把外侧那一排的水弄干";
+        if (blockedFor > (now - pluggedAt < 600 ? 20 : 240) && count(Item.PICK) > 0 && count(Item.BLOCK) > 3) {
+            plug(n);
+            return;
+        }
         // 找一格最该舀的：里侧垫了黑曜石的水点最先，然后是这一排上的水源，然后是湿的格子旁边的
         int bx = 0, bz = 0, rank = 9;
         int up = n > here ? 1 : -1;
@@ -838,6 +861,24 @@ public final class Worker {
         nextUse = now + 3;
     }
 
+    private int pluggedAt = -FAR, plugWait;
+
+    /** 舀来舀去就是不干（旁边一长排都是水源在养着它）：在那一格放一块黑曜石把水挤掉，再挖掉，那一格就干了。 */
+    private void plug(int n) {
+        Step s = road.get(n);
+        int slot = blockSlot();
+        if (slot < 0 || now < plugWait) return;
+        game.hold(slot);
+        lookAt(s.x() + 0.5, feet + 0.1, s.z() + 0.5);
+        if (!aimed() || !still() || !bag.sure(slot)) return;
+        game.place(s.x(), feet, s.z(), null, way);
+        bag.used(slot);
+        road.mark(s);
+        pluggedAt = now;
+        plugWait = now + reply() + 6;
+        game.log("第 " + (n - first) + " 格的水弄不干，放一块黑曜石挤掉再挖开");
+    }
+
     /** 为了弄干路面舀走的那几格，要等附近的路面全干了才能倒回去，不然马上又湿了。 */
     private boolean soggy(int i) {
         Step s = road.get(i);
@@ -879,15 +920,15 @@ public final class Worker {
             Cell c = road.water(s);
             if (c == Cell.SOURCE) {
                 if (poured.containsKey(i) && !pending(i) && tries.remove(i) != null) mine.add(i);
-                if (leaks(s) && !pending(i)) return i;
+                // 已经走过去的不管，除非就在旁边：漏到外侧不碍事，回头去弄反而要踩水
+                if (i >= here - 3 && leaks(s) && !pending(i)) return i;
                 continue;
             }
             if (c == Cell.UNKNOWN && i < here) continue;
             if (c == Cell.UNKNOWN) return -1;
             if (pending(i)) continue;
-            if (soggy(i)) {
-                continue;
-            }
+            if (!lastLap && soggy(i)) continue; // 最后一遍不管湿不湿，一定要把水补回去
+            if (c == Cell.SOLID && count(Item.PICK) > 0 && Road.alone(game, road.floor, s.ix(), s.iz(), s.go())) return i;
             if (c == Cell.SOLID || c == Cell.JUNK) {
                 if (skip.add(i)) game.log("第 " + (i - first) + " 格的内侧有东西占着，跳过");
                 continue;
@@ -946,6 +987,15 @@ public final class Worker {
             return;
         }
         doneAt = now;
+        if (road.water(road.get(j)) == Cell.SOLID) { // 内侧单独立着一块黑曜石：挖掉再倒水
+            if (here != j || Math.abs(along) > 0.26 || Math.abs(inward) > 0.2) {
+                go(j, true);
+                return;
+            }
+            walk(null, null, false, false);
+            if (still()) dig(j, true);
+            return;
+        }
         if (count(Item.WATER) == 0) {
             mode = Mode.REFILL;
             point = -1;
@@ -1009,21 +1059,25 @@ public final class Worker {
 
     /** 正在挖第几格路上的，从什么时候开始挖的，挖了几刻，什么时候挖没的。 */
     private int digging = -1, digSince, digTicks, goneAt = -1;
+    /** 挖的是内侧那一排上的，不是人走的这一排。 */
+    private boolean digInner;
     /** 镐是从背包哪一格换到快捷栏哪一格的，挖完要换回去。 */
     private int pickFrom = -1, pickTo;
 
-    /** 第 n 格路上单独立着一块黑曜石，人站在它旁边那一格：挖掉它。 */
-    private void dig(int n) {
+    /** 第 n 格单独立着一块黑曜石，人站在它旁边那一格：挖掉它。 */
+    private void dig(int n, boolean inner) {
         Step b = road.get(n);
+        int bx = inner ? b.ix() : b.x(), bz = inner ? b.iz() : b.z();
         waitingFor = "挖掉挡路的黑曜石";
-        if (digging != n) {
+        if (digging != n || digInner != inner) {
             digging = n;
+            digInner = inner;
             digSince = now;
             digTicks = 0;
         }
         goneAt = -1;
         // 里侧垫着的话，挖掉以后水会流到路上来，先把外侧也垫上
-        if (road.solid(b.hx(), b.hz()) && (!road.solid(b.ox(), b.oz()) || hanging && hangX == b.ox() && hangZ == b.oz())) {
+        if (!inner && road.solid(b.hx(), b.hz()) && (!road.solid(b.ox(), b.oz()) || hanging && hangX == b.ox() && hangZ == b.oz())) {
             hang(b.ox(), b.oz(), b.in().back(), true);
             return;
         }
@@ -1047,10 +1101,10 @@ public final class Worker {
             return;
         }
         game.hold(slot);
-        lookAt(b.x() + 0.5, feet + 0.5, b.z() + 0.5);
+        lookAt(bx + 0.5, feet + 0.5, bz + 0.5);
         if (!aimed() || !bag.sure(slot)) return;
         digTicks++;
-        game.dig(b.x(), feet, b.z());
+        game.dig(bx, feet, bz);
     }
 
     /** 挖没了以后等一下，服务器要是不认会变回来；再把借来的镐放回去。还没弄完返回 true。 */
@@ -1065,7 +1119,7 @@ public final class Worker {
             swap(pickFrom, pickTo);
         }
         pickFrom = -1;
-        game.log("第 " + (digging - first) + " 格路上的黑曜石挖掉了，用了 " + (goneAt - digSince) + " 刻");
+        game.log("第 " + (digging - first) + " 格" + (digInner ? "内侧" : "路上") + "的黑曜石挖掉了，用了 " + (goneAt - digSince) + " 刻");
         digging = goneAt = -1;
         return false;
     }
@@ -1448,7 +1502,7 @@ public final class Worker {
             double far = Math.abs(face.along(x + 0.5 - game.x(), z + 0.5 - game.z())) > 1.5 ? 0.15 : 0;
             lookAt(x + 0.5 + face.dx * far, road.floor + 0.7, z + 0.5 + face.dz * far);
         }
-        if (!aimed() || now < nextUse) return;
+        if (!aimed() || now < nextUse || !bag.sure(slot)) return;
         game.hold(slot);
         game.place(x, road.floor, z, face, way);
         bag.used(slot);

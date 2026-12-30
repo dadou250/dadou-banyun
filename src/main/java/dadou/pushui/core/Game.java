@@ -97,6 +97,11 @@ public interface Game {
     /** 最近的会打人的怪离多远，没有就是一个很大的数。 */
     double danger();
 
+    /** 那只怪在哪。没有怪的时候不要问。 */
+    double dangerX();
+
+    double dangerZ();
+
     // ------------------------------------------------------------------ 背包。0 到 8 是快捷栏，9 到 35 是背包
 
     Item item(int slot);
@@ -133,6 +138,9 @@ public interface Game {
 
     /** 有怪过来了，把光环打开。 */
     void fight();
+
+    /** 够得着最近的那只怪就转过去砍一下，够不着就什么都不做。 */
+    void hit();
 
     /** 下线。 */
     void quit(String why);

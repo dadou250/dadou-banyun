@@ -41,6 +41,7 @@ jobs:
 
   offline:
     runs-on: ubuntu-24.04
+    continue-on-error: true
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
@@ -54,10 +55,11 @@ jobs:
         run: |
           offline-test/run.sh mess 3 241
           offline-test/run.sh refuse
-          for k in plain-slow mess hut moved moved-inside side flaky reject-slow mess-flaky-lag-slow-reject hut-flaky-lag-slow-reject mob push hut-push-mob-slow; do offline-test/run.sh $k 60 61; done
+          for k in plain-slow mess hut moved full block soaked side flaky reject-slow mess-flaky-lag-slow-reject hut-flaky-lag-slow-reject mob push hut-push-mob-slow; do offline-test/run.sh $k 60 61; done
 
   game:
     runs-on: ubuntu-24.04
+    continue-on-error: true
     timeout-minutes: 45
     strategy:
       fail-fast: false

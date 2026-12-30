@@ -87,6 +87,11 @@ public final class Road {
         return end;
     }
 
+    /** 自己在路上放的一块，也可以挖。 */
+    public void mark(Step s) {
+        strays.add(key(s.x, s.z));
+    }
+
     /** 这一格路上立着的那块，是认路时看准了可以挖的。 */
     public boolean stray(Step s) {
         return strays.contains(key(s.x, s.z));

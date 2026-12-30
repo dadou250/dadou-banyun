@@ -105,17 +105,54 @@ public final class McGame implements Game {
         return t >= DAWN ? 24000 - t + DUSK : t < DUSK ? DUSK - t : t - DAWN;
     }
 
+    private LivingEntity mob;
+
     @Override
     public double danger() {
         double best = 1e9;
+        mob = null;
         for (Entity e : mc.world.getEntities()) {
             if (!(e instanceof Monster) || !(e instanceof LivingEntity l) || !l.isAlive()) continue;
             // 没惹到的末影人和僵尸猪人不管
             if (e instanceof EndermanEntity n && !n.isAngry() || e instanceof ZombifiedPiglinEntity p && !p.isAttacking()) continue;
             if (Math.abs(e.getY() - mc.player.getY()) > 8) continue;
-            best = Math.min(best, mc.player.distanceTo(e));
+            double d = mc.player.distanceTo(e);
+            if (d >= best) continue;
+            best = d;
+            mob = l;
         }
         return best;
+    }
+
+    @Override
+    public double dangerX() {
+        return mob == null ? x() : mob.getX();
+    }
+
+    @Override
+    public double dangerZ() {
+        return mob == null ? z() : mob.getZ();
+    }
+
+    /** 上一刻已经对准的那只。对准的角度要先发给服务器，下一刻再砍。 */
+    private LivingEntity aimed;
+
+    @Override
+    public void hit() {
+        LivingEntity m = mob, last = aimed;
+        aimed = null;
+        if (m == null || !m.isAlive()) return;
+        Vec3d eye = mc.player.getEyePos();
+        Vec3d at = new Vec3d(MathHelper.clamp(eye.x, m.getBoundingBox().minX, m.getBoundingBox().maxX),
+            MathHelper.clamp(eye.y, m.getBoundingBox().minY, m.getBoundingBox().maxY),
+            MathHelper.clamp(eye.z, m.getBoundingBox().minZ, m.getBoundingBox().maxZ));
+        if (eye.distanceTo(at) > 2.9) return;
+        Vec3d d = m.getBoundingBox().getCenter().subtract(eye);
+        look((float) Math.toDegrees(Math.atan2(d.z, d.x)) - 90, (float) -Math.toDegrees(Math.atan2(d.y, Math.hypot(d.x, d.z))));
+        aimed = m;
+        if (last != m || mc.player.getAttackCooldownProgress(0.5f) < 1) return;
+        mc.interactionManager.attackEntity(mc.player, m);
+        mc.player.swingHand(Hand.MAIN_HAND);
     }
 
     // ================================================================== 延迟：自己量，动一下桶到服务器回话隔了几刻

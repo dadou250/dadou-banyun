@@ -72,6 +72,7 @@ public final class RingTest implements FabricClientGameTest {
                     water(w, start - 2, 0); // 倒错在外侧的一格
                     stray(w, start - 5); // 前面的要挖掉
                     stray(w, start + 8); // 后面的不用管
+                    w.setBlockState(new BlockPos(start - 11, FEET, 1), Blocks.OBSIDIAN.getDefaultState()); // 内侧立着一块，要挖掉再倒水
                 });
                 context.waitTicks(80);
             }

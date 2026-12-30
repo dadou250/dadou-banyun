@@ -32,7 +32,7 @@ public final class RingSim {
     }
 
     static final StringBuilder where = new StringBuilder();
-    static boolean fell;
+    static boolean fell, soaked;
     static int slits;
 
     private static int gap(Sim g, int x, int z, int dx, int dz) {
@@ -103,6 +103,30 @@ public final class RingSim {
             for (int i = 2; i < 8; i++) g.src(m - i, 0);
             g.settle(60);
             g.stand(kind.contains("west") ? m - 10 : kind.contains("inside") ? m - 4 : m + 2, 0, 90);
+        }
+        if (kind.contains("block")) { // 内侧那一排上单独立着几块黑曜石，要挖掉再倒水
+            for (int i : new int[]{at - 9, at - 10 - 9, at - 24}) g.world.put(new Sim.P(i, Sim.FEET, 1), Sim.ROCK);
+            g.world.put(new Sim.P(1, Sim.FEET, 30), Sim.ROCK);
+        }
+        if (kind.contains("soaked")) { // 外侧一长段一直是湿的，内侧全是水源在养着，起点那格还在往外漏
+            for (int i = 4; i < 20; i++) {
+                g.src(n - 1 - i, 1);
+                g.world.put(new Sim.P(n - 1 - i, Sim.FEET, 0), (byte) 3);
+            }
+            g.put(new Sim.P(n - 1 - 10, Sim.FEET, 1), Sim.AIR);
+            g.settle(80);
+            g.stand(n - 24, 0, 90);
+        }
+        if (kind.contains("full")) { // 一长段都倒到外侧去了，内侧是干的，桶全是满的
+            int m = n - 14;
+            for (int i = 0; i < 18; i++) {
+                g.put(new Sim.P(m - i, Sim.FEET, 1), Sim.AIR);
+                g.src(m - i, 0);
+            }
+            for (int i = 0; i < 36; i++) if (g.sItem[i] == Item.EMPTY || g.sItem[i] == Item.WATER) g.give(i, Item.NONE, 0);
+            for (int i : new int[]{2, 5, 7, 8, 11, 12, 13, 14, 15, 16, 17, 18, 19, 23, 24, 25, 26, 27}) g.give(i, Item.WATER, 1);
+            g.settle(60);
+            g.stand(m + 2, 0, 90);
         }
         return g;
     }
@@ -201,7 +225,8 @@ public final class RingSim {
         fell = r.falls > 0;
         r.gaps = gaps(g, n);
         r.wet = wetLane(g, n);
-        r.ok = r.end != null && r.end.startsWith("铺完了") && r.gaps == 0 && r.wet == 0 && g.y > Sim.FEET - 0.01;
+        // soaked 是外侧本来就泡着水的，内侧铺满就行
+        r.ok = r.end != null && r.end.startsWith("铺完了") && r.gaps == 0 && (r.wet == 0 || soaked) && g.y > Sim.FEET - 0.01;
         if (!r.ok) r.why = r.end == null ? "超时：" + w.status() : r.end + "，断口 " + r.gaps + where.substring(0, Math.min(60, where.length())) + "，外侧还湿着 " + r.wet + " 格";
         return r;
     }
@@ -223,6 +248,7 @@ public final class RingSim {
             Sim g = scene(s, n, kind);
             Worker.Cfg cfg = new Worker.Cfg();
             g.ackFirst = s % 2 == 0;
+            soaked = kind.contains("soaked");
             if (kind.contains("slow")) g.delay = 2 + s % 4;
             if (kind.contains("reject")) g.reject = 0.04;
             if (kind.contains("side")) g.ways = new HashSet<>(List.of(Way.SIDE));

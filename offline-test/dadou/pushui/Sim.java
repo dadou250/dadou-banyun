@@ -387,8 +387,9 @@ public final class Sim implements Game {
 
     private void serverPlace(P p, Dir face, Way way) {
         places++;
-        boolean ok = ways.contains(way) && rnd.nextDouble() >= wayFail && sItem[sHand] == Item.BLOCK && b(p) != ROCK && !inBody(p);
-        if (way == Way.SIDE && (face == null || b(new P(p.x - face.dx, p.y, p.z - face.dz)) != ROCK)) ok = false;
+        boolean floor = b(p.down()) == ROCK; // 下面有方块，正常放就行，不算隔空
+        boolean ok = (floor || ways.contains(way)) && rnd.nextDouble() >= wayFail && sItem[sHand] == Item.BLOCK && b(p) != ROCK && !inBody(p);
+        if (!floor && way == Way.SIDE && (face == null || b(new P(p.x - face.dx, p.y, p.z - face.dz)) != ROCK)) ok = false;
         if (Math.hypot(Math.hypot(sx - p.x - 0.5, sz - p.z - 0.5), sy + 1.62 - p.y - 0.5) > 5.5) ok = false;
         if (!ok) {
             refused++;
@@ -432,7 +433,8 @@ public final class Sim implements Game {
     float yaw, pitch;
     Dir w1, w2;
     int eatStart;
-    double mobAt = 1e9;
+    double mobAt = 1e9, mobX, mobZ;
+    boolean still;
     boolean quit;
     final List<String> said = new ArrayList<>();
 
@@ -483,14 +485,24 @@ public final class Sim implements Game {
         tick++;
         server();
         while (!down.isEmpty() && down.peek().at <= tick) down.poll().run.run();
-        if (monster > 0 && mobAt > 100 && rnd.nextDouble() < monster) mobAt = 12;
+        if (monster > 0 && mobAt > 100 && rnd.nextDouble() < monster) { // 在路上冒出来，有的会走过来，有的站着不动
+            boolean alongX = seen.getOrDefault(new P((int) Math.floor(x) + 3, FLOOR, (int) Math.floor(z)), AIR) == ROCK;
+            still = rnd.nextDouble() < 0.4;
+            double far = (still ? 6 : 12) * (rnd.nextBoolean() ? 1 : -1);
+            mobX = x + (alongX ? far : 0);
+            mobZ = z + (alongX ? 0 : far);
+            mobAt = Math.abs(far);
+        }
         if (mobAt < 100) {
-            mobAt -= 0.15;
-            if (mobAt < 3 && cItem[hand] == Item.SWORD) mobAt = 1e9;
-            else if (mobAt < 0.8) { // 被打了一下
+            if (!still && mobAt > 0.5) {
+                mobX += (x - mobX) / mobAt * 0.15;
+                mobZ += (z - mobZ) / mobAt * 0.15;
+            }
+            mobAt = Math.hypot(x - mobX, z - mobZ);
+            if (!still && mobAt < 0.8) { // 被打了一下
                 double a = rnd.nextDouble() * 6.28;
                 knock(Math.cos(a) * pushSide, Math.sin(a) * pushSide);
-                mobAt = 3;
+                mobX += (x - mobX) > 0 ? -2 : 2;
             }
         }
         if (push > 0 && rnd.nextDouble() < push) {
@@ -876,10 +888,11 @@ public final class Sim implements Game {
     @Override
     public void place(int px, int py, int pz, Dir face, Way way) {
         P p = new P(px, py, pz);
-        if (cItem[hand] != Item.BLOCK) throw new IllegalStateException("手里不是黑曜石");
         int s = ++seq;
-        predict(p, ROCK, s);
-        if (--cCount[hand] == 0) cItem[hand] = Item.NONE;
+        if (cItem[hand] == Item.BLOCK) { // 看到的背包可能退回去了，那就只发包，不猜
+            predict(p, ROCK, s);
+            if (--cCount[hand] == 0) cItem[hand] = Item.NONE;
+        }
         up(s, () -> serverPlace(p, face, way));
     }
 
@@ -895,7 +908,22 @@ public final class Sim implements Game {
     }
 
     @Override
+    public double dangerX() {
+        return mobX;
+    }
+
+    @Override
+    public double dangerZ() {
+        return mobZ;
+    }
+
+    @Override
     public void fight() {
+    }
+
+    @Override
+    public void hit() {
+        if (mobAt < 3.2 && cItem[hand] == Item.SWORD) mobAt = 1e9;
     }
 
     @Override
