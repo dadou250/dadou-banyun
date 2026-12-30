@@ -53,7 +53,7 @@ jobs:
       - name: 模拟里跑很多遍
         run: |
           offline-test/run.sh mess 3 241
-          for k in plain-slow mess side flaky reject-slow mess-flaky-lag-slow-reject mob push; do offline-test/run.sh $k 60 61; done
+          for k in plain-slow mess hut side flaky reject-slow mess-flaky-lag-slow-reject hut-flaky-lag-slow-reject mob push hut-push-mob-slow; do offline-test/run.sh $k 60 61; done
 
   game:
     runs-on: ubuntu-24.04

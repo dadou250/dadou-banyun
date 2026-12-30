@@ -32,12 +32,18 @@ public final class RingSim {
     }
 
     static final StringBuilder where = new StringBuilder();
+    static boolean fell;
+    static int slits;
 
     private static int gap(Sim g, int x, int z, int dx, int dz) {
         // 这一列中间有黑曜石（水点，或者掉下去时接人的那块），水会绕到里面一格掉下去
         boolean rock = false;
         for (int y = Sim.FLOOR; y > 310; y--) rock |= g.b(new Sim.P(x, y, z)) == Sim.ROCK;
         if (Sim.water(g.b(new Sim.P(x, 310, z))) || rock && Sim.water(g.b(new Sim.P(x + dx, 310, z + dz)))) return 0;
+        if (rock && fell) { // 在同一个地方掉下去好几次，接人的黑曜石连成一排，下面会有一格宽的缝。单独数，不算没铺满
+            slits++;
+            return 0;
+        }
         where.append(" (").append(x).append(",").append(z).append(rock ? " 垫了" : "").append(" 上面是").append(g.b(new Sim.P(x - dx, Sim.FEET, z - dz))).append(")");
         return 1;
     }
@@ -144,6 +150,7 @@ public final class RingSim {
         for (int i = 0; i < 60; i++) g.step(() -> {
         });
         g.settle(200);
+        fell = r.falls > 0;
         r.gaps = gaps(g, n);
         r.wet = wetLane(g, n);
         r.ok = r.end != null && r.end.startsWith("铺完了") && r.gaps == 0 && r.wet == 0 && g.y > Sim.FEET - 0.01;
@@ -190,7 +197,7 @@ public final class RingSim {
                 g.said.forEach(t -> System.out.println("    " + t));
             }
         }
-        System.out.printf("%s：%d 次里过了 %d 次，平均 %.1f 分钟，最多往里偏 %.2f、往外偏 %.2f，掉下去 %d 次，黑曜石最多 %d 块%n", kind, runs, runs - bad, sum / 1200.0 / runs, in, out, falls, blocks);
+        System.out.printf("%s：%d 次里过了 %d 次，平均 %.1f 分钟，最多往里偏 %.2f、往外偏 %.2f，掉下去 %d 次，黑曜石最多 %d 块%s%n", kind, runs, runs - bad, sum / 1200.0 / runs, in, out, falls, blocks, slits > 0 ? "，接人的黑曜石挡出 " + slits + " 条缝" : "");
         if (bad > 0) System.exit(1);
     }
 }

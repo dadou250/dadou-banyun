@@ -101,7 +101,7 @@ public final class Worker {
     // 吃东西、打怪、掉下去
     private int eatAt = -1, eaten, noEatUntil;
     private int dangerAt = -FAR, guardSince = -1;
-    private int fallTicks, caughtAt = -1;
+    private int fallTicks, caughtAt = -1, climbs, climbAt = -FAR;
     private boolean falling;
     private int offLane;
     /** 一开始血就少的话，先吃回来，不要马上下线。 */
@@ -292,6 +292,13 @@ public final class Worker {
         stray = Double.MAX_VALUE;
         toLine(s, here > 0 ? road.get(here - 1) : s);
         toLine(s, here < road.size() - 1 ? road.get(here + 1) : s);
+        // 前后紧挨着立着的方块的话，要对准自己这一格的中间，不然会被它的角卡住
+        Dir g = along > 0 ? s.go() : s.go().back();
+        if (Math.abs(along) > 0.19 && isSolid(s.x() + g.dx, feet, s.z() + g.dz)) {
+            lineX = s.x() + 0.5;
+            lineZ = s.z() + 0.5;
+            stray = Math.hypot(dx, dz);
+        }
     }
 
     private void toLine(Step a, Step b) {
@@ -433,6 +440,18 @@ public final class Worker {
                 caughtAt = now;
                 game.log("接住了，比路低 " + Math.round(feet - y) + " 格");
             }
+            if (feet - y > 1.3 && climbs < 20 && count(Item.BLOCK) > 0) {
+                // 低了不止一格：原地跳起来，往下落的时候在脚下垫一块，一格一格升上来
+                fallTicks = 0;
+                face(s.in(), 89);
+                boolean go = now - caughtAt >= game.ping() + 6 && blockSlot() >= 0;
+                if (go && now - climbAt > 20) {
+                    climbs++;
+                    climbAt = now;
+                }
+                walk(null, null, !go, go);
+                return true;
+            }
             if (feet - y > 1.3 || now - caughtAt > 1200) {
                 walk(null, null, false, false);
                 finish("掉下来了，脚下放了黑曜石接住，比路低 " + Math.round(feet - y) + " 格。人没事，先别动，搭回去再开");
@@ -455,6 +474,7 @@ public final class Worker {
         if (game.ground() && y >= feet - 0.05) { // 回来了
             falling = false;
             caughtAt = -1;
+            climbs = 0;
             game.say("刚才掉下去了，已经接住跳回来了");
             return false;
         }
