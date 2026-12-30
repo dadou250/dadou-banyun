@@ -878,7 +878,9 @@ public final class Worker {
         use(waterSlot());
         poured.put(j, now);
         nextUse = now + cfg.gap;
-        if (tries.merge(j, 1, Integer::sum) > 6) {
+        int times = tries.merge(j, 1, Integer::sum);
+        if (times > 1) game.log("第 " + (j - first) + " 格上次没倒上，再倒，第 " + times + " 次");
+        if (times > 6) {
             skip.add(j);
             game.warn("第 " + (j - first) + " 格倒了好几次都没水，跳过");
         }
@@ -1031,6 +1033,7 @@ public final class Worker {
     private final ArrayDeque<Integer> recent = new ArrayDeque<>();
 
     private void leaveRefill() {
+        if (!sent.isEmpty()) game.log("装水：舀 " + sent.size() + " 下，成 " + okSeen + "，白舀 " + badSeen + "，用了 " + (now - refillAt) + " 刻，延迟 " + game.ping() + " 刻，隔 " + Math.round(beat * 10) / 10.0 + " 刻");
         // 刚舀过的那两格还没补回来，过一会儿再查
         for (int i : new int[]{point - 1, point + 1}) if (scooped.containsKey(i)) poured.put(i, Math.max(poured.getOrDefault(i, -FAR), scooped.get(i) + 7));
         mode = Mode.RUN;
@@ -1054,6 +1057,7 @@ public final class Worker {
                 return;
             }
             stuckRefill = 0;
+            refillAt = now;
             emptyAtStart = count(Item.EMPTY);
             okSeen = badSeen = 0;
             sent.clear();
@@ -1143,7 +1147,7 @@ public final class Worker {
     }
 
     /** 开始装水时有几个空桶，舀了几下，成了几下，白舀了几下。 */
-    private int emptyAtStart, okSeen, badSeen;
+    private int emptyAtStart, okSeen, badSeen, refillAt;
     private final ArrayDeque<Integer> sent = new ArrayDeque<>();
 
     /** 舀出去的那几下，等够了时间再看空桶少了几个。少得不够就是舀早了，下次多等一刻。 */
