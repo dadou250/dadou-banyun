@@ -693,13 +693,23 @@ public final class Worker {
                 bz = s.z();
                 rank = 1;
             }
-            if (road.water(s) == Cell.SOURCE && !justDrained(s.ix(), s.iz())) {
+            Cell w = road.water(s);
+            if (w == Cell.SOURCE && !justDrained(s.ix(), s.iz())) {
                 int q = road.solid(s.hx(), s.hz()) ? 0 : 2;
                 if (q < rank) {
                     bx = s.ix();
                     bz = s.iz();
                     rank = q;
                 }
+            }
+            // 内侧那格是流动的水：是它旁边的水源在养着，也得舀
+            if (w == Cell.FLOW && rank > 3) for (int e : new int[]{i - 1, i + 1}) {
+                if (e < 0 || e >= road.size() || Math.abs(e - here) > 3) continue;
+                Step q = road.get(e);
+                if (road.water(q) != Cell.SOURCE || justDrained(q.ix(), q.iz())) continue;
+                bx = q.ix();
+                bz = q.iz();
+                rank = 3;
             }
         }
         if (rank == 9) return; // 都舀过了，等它干
@@ -1227,8 +1237,9 @@ public final class Worker {
         walk(null, null, false, false);
         long key = (long) x << 32 ^ z & 0xffffffffL;
         int since = now - placedAt.getOrDefault(key, -FAR);
+        // 服务器还没回话：看到的只是客户端自己猜的，不能当真
+        if (sure && since < 200 && game.quiet() < 3) return;
         if (road.solid(x, z)) {
-            if (since < reply() && sure) return;
             hanging = false;
             road.hang(x, z);
             if (since < 200 && !wayKnown) {

@@ -110,7 +110,7 @@ public final class McGame implements Game {
 
     private final Deque<Sent> waiting = new ArrayDeque<>();
     private final int[] trips = new int[12];
-    private volatile int trip;
+    private volatile int trip, quietAt;
     private volatile long heard = System.currentTimeMillis();
 
     /** 发出去的包。可能不在主线程。 */
@@ -131,6 +131,7 @@ public final class McGame implements Game {
                 Sent s = waiting.removeFirst();
                 if (s.seq == r.sequence()) trips[trip++ % trips.length] = tick - s.tick;
             }
+            quietAt = tick;
         }
     }
 
@@ -146,13 +147,23 @@ public final class McGame implements Game {
     }
 
     @Override
+    public int quiet() {
+        synchronized (waiting) {
+            return waiting.isEmpty() ? tick - quietAt : 0;
+        }
+    }
+
+    @Override
     public boolean stuck() {
         if (mc.currentScreen instanceof HandledScreen) return true;
         long now = System.currentTimeMillis();
         if (now - heard > 2500) return true;
         synchronized (waiting) {
             // 有的插件会吞掉回话，等太久就不等了
-            while (!waiting.isEmpty() && now - waiting.peekFirst().at > 3500) waiting.removeFirst();
+            while (!waiting.isEmpty() && now - waiting.peekFirst().at > 3500) {
+                waiting.removeFirst();
+                quietAt = tick;
+            }
             return !waiting.isEmpty() && now - waiting.peekFirst().at > 1500;
         }
     }

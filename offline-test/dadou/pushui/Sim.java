@@ -248,8 +248,17 @@ public final class Sim implements Game {
         down(() -> heard = tick);
     }
 
+    int acked, quietAt;
+
+    @Override
+    public int quiet() {
+        return acked < seq ? 0 : tick - quietAt;
+    }
+
     private void sendAck(int seq) {
         down(() -> {
+            acked = Math.max(acked, seq);
+            quietAt = tick;
             for (P p : new ArrayList<>(guess.keySet())) {
                 int[] g = guess.get(p);
                 if (g[0] <= seq) {
