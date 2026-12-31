@@ -37,6 +37,9 @@ dependencies {
 
     // Baritone 寻路
     compileOnly("com.github.rfresh2:baritone-fabric:${libs.versions.baritone.get()}") { isTransitive = false }
+
+    // Meteor 里自带的 Fabric API 模块：它给 MinecraftServer 加了接口，编译时要找得到
+    compileOnly(libs.fabric.resource.loader) { isTransitive = false }
 }
 
 java {

@@ -13,10 +13,16 @@ meteor = "26.3-SNAPSHOT"
 # rfresh2 的 Baritone，只在编译时用，游戏里要另外装它的 jar
 baritone = "26.3-SNAPSHOT"
 
+# Meteor 里自带的 Fabric API「资源加载」模块，只在编译时用。
+# 它给 Minecraft 的 MinecraftServer 加了一个接口（DataResourceStore），编译时要找得到这个接口，
+# 不然会报 cannot access DataResourceStore。版本和 Meteor 26.3 里带的一样
+fabric-resource-loader = "3.0.4+ba0d6c0d5d"
+
 [libraries]
 minecraft = { module = "com.mojang:minecraft", version.ref = "minecraft" }
 fabric-loader = { module = "net.fabricmc:fabric-loader", version.ref = "fabric-loader" }
 meteor-client = { module = "meteordevelopment:meteor-client", version.ref = "meteor" }
+fabric-resource-loader = { module = "net.fabricmc.fabric-api:fabric-resource-loader-v1", version.ref = "fabric-resource-loader" }
 
 [plugins]
 fabric-loom = { id = "net.fabricmc.fabric-loom", version.ref = "loom" }
