@@ -45,6 +45,226 @@ public final class PhoneTest {
         return s.toString();
     }
 
+    // ------------------------------------------------------------------ 手机遥控
+
+    /** 一个假的 ntfy：能发、能一直连着收。只在这台机器上。 */
+    private static final class Fake {
+        final com.sun.net.httpserver.HttpServer web;
+        final java.util.List<JsonObject> all = new java.util.concurrent.CopyOnWriteArrayList<>();
+        /** 发通知时带的整条内容。 */
+        final java.util.List<JsonObject> posted = new java.util.concurrent.CopyOnWriteArrayList<>();
+        final java.util.List<java.io.OutputStream> open = new java.util.concurrent.CopyOnWriteArrayList<>();
+        volatile int listens, refuse;
+        int ids;
+
+        Fake() throws Exception {
+            web = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+            web.setExecutor(java.util.concurrent.Executors.newCachedThreadPool(r -> {
+                Thread t = new Thread(r);
+                t.setDaemon(true);
+                return t;
+            }));
+            web.createContext("/", x -> {
+                String path = x.getRequestURI().getPath(), q = x.getRequestURI().getRawQuery();
+                String body = new String(x.getRequestBody().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+                if (path.endsWith("/json")) {
+                    listens++;
+                    if (refuse > 0) {
+                        refuse--;
+                        x.sendResponseHeaders(429, -1);
+                        return;
+                    }
+                    String topic = path.substring(1, path.length() - 5);
+                    long since = q != null && q.startsWith("since=") ? Long.parseLong(q.substring(6)) : 0;
+                    x.sendResponseHeaders(200, 0);
+                    java.io.OutputStream o = x.getResponseBody();
+                    int done = 0;
+                    open.add(o);
+                    try {
+                        o.write(("{\"id\":\"o\",\"time\":" + System.currentTimeMillis() / 1000 + ",\"event\":\"open\",\"topic\":\"" + topic + "\"}\n").getBytes());
+                        o.flush();
+                        for (int n = 0; n < 4000; n++) {
+                            for (; done < all.size(); done++) {
+                                JsonObject m = all.get(done);
+                                if (!m.get("topic").getAsString().equals(topic) || m.get("time").getAsLong() < since) continue;
+                                o.write((m + "\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                                o.flush();
+                            }
+                            Thread.sleep(25);
+                        }
+                    } catch (Exception e) {
+                        // 那边断开了
+                    } finally {
+                        open.remove(o);
+                        x.close();
+                    }
+                    return;
+                }
+                if (path.equals("/")) {
+                    JsonObject j = new Gson().fromJson(body, JsonObject.class);
+                    posted.add(j);
+                    say(j.get("topic").getAsString(), j.get("message").getAsString(), System.currentTimeMillis() / 1000);
+                } else if (path.endsWith("/publish")) say(path.substring(1, path.length() - 8), java.net.URLDecoder.decode(q.substring(8), java.nio.charset.StandardCharsets.UTF_8), System.currentTimeMillis() / 1000);
+                else say(path.substring(1), body, System.currentTimeMillis() / 1000);
+                x.sendResponseHeaders(200, -1);
+                x.close();
+            });
+            web.start();
+        }
+
+        synchronized void say(String topic, String text, long time) {
+            JsonObject m = new JsonObject();
+            m.addProperty("id", "m" + ++ids);
+            m.addProperty("time", time);
+            m.addProperty("event", "message");
+            m.addProperty("topic", topic);
+            m.addProperty("message", text);
+            all.add(m);
+        }
+
+        /** 把正连着的都掐断，像网络断了一样。 */
+        void cut() {
+            for (java.io.OutputStream o : open) try {
+                o.close();
+            } catch (Exception e) {
+                // 已经关了
+            }
+        }
+
+        String url() {
+            return "http://127.0.0.1:" + web.getAddress().getPort() + "/";
+        }
+    }
+
+    private static String next(Phone p, long ms) throws InterruptedException {
+        for (long end = System.currentTimeMillis() + ms; System.currentTimeMillis() < end; Thread.sleep(20)) {
+            String s = p.poll();
+            if (s != null) return s;
+        }
+        return null;
+    }
+
+    /** 让它重新看一遍设置（平时 3 秒才看一次）。 */
+    private static void nudge(Phone p) throws Exception {
+        var f = Phone.class.getDeclaredField("nextLook");
+        f.setAccessible(true);
+        f.setLong(p, 0);
+        p.tick();
+    }
+
+    private static void remote() throws Exception {
+        // 认指令
+        String[][] words = {{"进度", "STATUS"}, {" 状态 ", "STATUS"}, {"Status", "STATUS"}, {"暂停", "PAUSE"}, {"暂停。", "PAUSE"}, {"继续", "RESUME"}, {"退出", "QUIT"}, {"马上退出", "QUIT"}, {"回家再退", "QUIT"},
+            {"马上退出 1234", "QUIT_NOW"}, {"确定退出1234", "QUIT_NOW"}, {"回家再退 0042", "QUIT_HOME"}, {"回家放好再退 9999", "QUIT_HOME"}, {"下一段", "NEXT"}, {"next", "NEXT"}, {"停下路线", "HALT"}, {"停下", "HALT"},
+            {"帮助", "HELP"}, {"", "UNKNOWN"}, {"去 100 64 -200", "UNKNOWN"}, {"马上退出 123", "UNKNOWN"}, {"马上退出 12345", "UNKNOWN"}, {"开始", "UNKNOWN"}, {"x".repeat(60), "UNKNOWN"}, {"退出 1234", "UNKNOWN"}};
+        for (String[] w : words) check(dadou.banyun.core.Remote.parse(w[0]).cmd().name().equals(w[1]), "指令「" + w[0] + "」该是 " + w[1] + "，认成了 " + dadou.banyun.core.Remote.parse(w[0]).cmd());
+        check(dadou.banyun.core.Remote.parse("回家再退 0042").code().equals("0042") && dadou.banyun.core.Remote.parse("退出").code().isEmpty(), "确认用的四位数");
+        check(dadou.banyun.core.Remote.parse(null).cmd() == dadou.banyun.core.Remote.Cmd.UNKNOWN, "空的指令");
+
+        // 认 ntfy 发来的一行
+        check(Phone.heard("{\"id\":\"a1\",\"time\":1700000000,\"event\":\"message\",\"topic\":\"t\",\"message\":\"暂停\"}").text().equals("暂停"), "一条消息");
+        check(Phone.heard("{\"id\":\"a1\",\"time\":1700000000,\"event\":\"keepalive\",\"topic\":\"t\"}") == null, "空的那种不算消息");
+        check(Phone.heard("{\"id\":\"a1\",\"time\":1700000000,\"event\":\"open\",\"topic\":\"t\"}") == null, "刚连上的那一行不算");
+        check(Phone.heard("不是 json 的一行，够二十个字了吧够了够了") == null && Phone.heard(null) == null && Phone.heard("[1,2,3,4,5,6,7,8,9,10,11]") == null, "乱七八糟的不能出错");
+        check(Phone.heard("{\"id\":\"a1\",\"time\":1700000000,\"event\":\"message\",\"message\":\"" + "长".repeat(200) + "\"}") == null, "太长的不听");
+        check(Phone.fresh(1000, 1000) && Phone.fresh(1000 - 119, 1000) && !Phone.fresh(1000 - 121, 1000) && !Phone.fresh(2000, 1000), "多久以前的指令不听");
+        // 电脑的钟不准：照服务器回话里的时间对一下
+        long at = java.time.ZonedDateTime.parse("Fri, 01 Jan 2027 00:20:00 GMT", java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME).toEpochSecond();
+        check(Phone.skew("Fri, 01 Jan 2027 00:20:00 GMT", at) == 0 && Phone.skew("Fri, 01 Jan 2027 00:20:00 GMT", at - 2) == 0, "钟是准的，不用对");
+        check(Phone.skew("Fri, 01 Jan 2027 00:20:00 GMT", at - 600) == 600 && Phone.skew(" Fri, 01 Jan 2027 00:20:00 GMT ", at + 900) == -900, "电脑的钟慢十分钟、快十五分钟，都算得出来");
+        check(Phone.skew("", at) == 0 && Phone.skew(null, at) == 0 && Phone.skew("昨天", at) == 0 && Phone.skew("2027-01-01", at) == 0, "看不懂的时间当它不差");
+        // 钟慢十分钟：不对的话刚发的指令会被当成十分钟以后的，对了就是刚发的
+        check(!Phone.fresh(at, at - 600) && Phone.fresh(at, at - 600 + Phone.skew("Fri, 01 Jan 2027 00:20:00 GMT", at - 600)), "钟不准的时候，刚发的指令照样听");
+
+        // 按钮
+        var acts = Phone.actions("https://ntfy.sh/", "dadou-c-abcdefghjkmnpqrs", false, java.util.List.of("继续", "进度", "退出", "多的不要"));
+        check(acts.size() == 3 && acts.get(0).getAsJsonObject().get("action").getAsString().equals("http") && acts.get(0).getAsJsonObject().get("url").getAsString().equals("https://ntfy.sh/dadou-c-abcdefghjkmnpqrs")
+            && acts.get(0).getAsJsonObject().get("body").getAsString().equals("继续") && acts.get(0).getAsJsonObject().get("method").getAsString().equals("POST"), "按钮：" + acts);
+        var links = Phone.actions("https://ntfy.sh/", "dadou-c-abcdefghjkmnpqrs", true, java.util.List.of("马上退出 1234"));
+        check(links.get(0).getAsJsonObject().get("action").getAsString().equals("view") && links.get(0).getAsJsonObject().get("label").getAsString().equals("马上退出")
+            && links.get(0).getAsJsonObject().get("url").getAsString().equals("https://ntfy.sh/dadou-c-abcdefghjkmnpqrs/publish?message=%E9%A9%AC%E4%B8%8A%E9%80%80%E5%87%BA%201234"), "打开网页的按钮：" + links);
+        JsonObject withActs = new Gson().fromJson(body(Phone.request("https://ntfy.sh/dadou-abcdefghjk", "标题", "内容", acts)), JsonObject.class);
+        check(withActs.getAsJsonArray("actions").size() == 3 && withActs.get("topic").getAsString().equals("dadou-abcdefghjk"), "带按钮的通知");
+        check(!new Gson().fromJson(body(Phone.request("https://ntfy.sh/dadou-abcdefghjk", "标题", "内容")), JsonObject.class).has("actions"), "没按钮的通知不该有 actions");
+
+        // 真的连一个假的 ntfy 走一遍：把 ntfy 换成这台机器上的假服务器
+        Fake f = new Fake();
+        String lab = f.url();
+        Phone.lab = lab;
+        Path dir = Files.createTempDirectory("dadou-phone");
+        java.util.List<String> told = new java.util.concurrent.CopyOnWriteArrayList<>();
+        Phone p = new Phone(dir, told::add);
+        p.flip();
+        check(p.on() && p.kind() == Phone.Kind.NTFY && !p.remote(), "刚打开通知，遥控还没开");
+        p.send("没开遥控", "这条不该带按钮", java.util.List.of("进度"));
+        p.flipRemote();
+        String cmd = p.cmd();
+        check(p.remote() && cmd.matches("dadou-c-[a-z2-9]{16}") && !cmd.equals(p.topic()), "遥控打开了，指令的名字：" + cmd);
+        nudge(p);
+        for (int i = 0; i < 100 && f.listens == 0; i++) Thread.sleep(20);
+        check(f.listens == 1, "该连上去听了");
+        Thread.sleep(300);
+        // 开着之前发的、别的名字里的，都不听
+        f.say(cmd, "很久以前的退出", System.currentTimeMillis() / 1000 - 600);
+        f.say("dadou-c-someoneelse00000", "暂停", System.currentTimeMillis() / 1000);
+        f.say(cmd, "进度", System.currentTimeMillis() / 1000);
+        check("进度".equals(next(p, 3000)), "发了「进度」该收到");
+        check(next(p, 300) == null, "老的、别人的不该收到");
+        check(p.hearing() && p.earTrouble().isEmpty(), "连着的时候该说连着");
+        // 带按钮的通知，按钮就是往指令的名字里发字
+        p.send("停下来了", "珍珠没了", java.util.List.of("继续", "进度", "退出"));
+        for (int i = 0; i < 150 && f.posted.size() < 2; i++) Thread.sleep(20);
+        check(f.posted.size() == 2 && !f.posted.get(0).has("actions"), "没开遥控时发的那条不该带按钮");
+        if (f.posted.size() == 2) {
+            var a0 = f.posted.get(1).getAsJsonArray("actions").get(0).getAsJsonObject();
+            check(a0.get("url").getAsString().equals(lab + cmd) && a0.get("body").getAsString().equals("继续"), "按钮指到哪：" + a0);
+            // 照按钮说的那样发一条，就是按了一下
+            java.net.http.HttpClient.newHttpClient().send(java.net.http.HttpRequest.newBuilder(java.net.URI.create(a0.get("url").getAsString())).POST(java.net.http.HttpRequest.BodyPublishers.ofString(a0.get("body").getAsString())).build(),
+                java.net.http.HttpResponse.BodyHandlers.discarding());
+            check("继续".equals(next(p, 3000)), "按了「继续」该收到");
+        }
+        // 网络断了：自己连回去，断开期间发的也收得到，不会重复
+        int was = f.listens;
+        f.cut();
+        Thread.sleep(200);
+        f.say(cmd, "暂停", System.currentTimeMillis() / 1000);
+        check("暂停".equals(next(p, 9000)), "断了以后该自己连回去，收到断开时发的那条");
+        check(f.listens > was && next(p, 500) == null, "连回去以后，以前收过的不该再收一遍");
+        // 那边说连得太勤：等一等再连，不能一直撞
+        f.refuse = 1;
+        was = f.listens;
+        f.cut();
+        for (int i = 0; i < 700 && f.listens == was; i++) Thread.sleep(20);
+        Thread.sleep(4000);
+        check(f.listens == was + 1 && !p.earTrouble().isEmpty() && !p.hearing(), "被拒绝以后要等，不能马上又连：连了 " + (f.listens - was) + " 次，" + p.earTrouble());
+        // 换一个名字：旧名字里的话不听了
+        p.renewCmd();
+        String now = p.cmd();
+        nudge(p);
+        was = f.listens;
+        for (int i = 0; i < 200 && f.listens == was; i++) Thread.sleep(20);
+        Thread.sleep(300);
+        f.say(cmd, "退出", System.currentTimeMillis() / 1000);
+        f.say(now, "下一段", System.currentTimeMillis() / 1000);
+        check(!now.equals(cmd) && "下一段".equals(next(p, 3000)) && next(p, 300) == null, "换了名字以后只听新的");
+        // 关掉遥控：不连了，也不收了
+        p.flipRemote();
+        nudge(p);
+        Thread.sleep(300);
+        f.say(now, "暂停", System.currentTimeMillis() / 1000);
+        check(next(p, 600) == null && !p.remote() && !p.hearing(), "关了遥控就不该再收");
+        // 另一个窗口共用同一份设置：那边也跟着变
+        Phone other = new Phone(dir, told::add);
+        check(other.on() && !other.remote() && other.cmd().equals(now) && other.every() == 60, "另一个窗口读到的设置");
+        p.every(5);
+        check(p.every() == 10, "报进度最快 10 分钟一次");
+        p.every(0);
+        check(p.every() == 0, "0 是不报");
+        p.hush();
+        f.web.stop(0);
+        Phone.lab = "";
+    }
+
     public static void main(String[] args) throws Exception {
         // 坐标一个都不能漏出去
         for (String s : new String[]{"箱子 100004 64 -3 先跳过", "在 (-12, 70, 1999)", "活板门在 -50000 70 2000，开着", "（1.5, 64.0, -2.25）", "x 100，64，200 y"})
@@ -118,7 +338,8 @@ public final class PhoneTest {
             Files.writeString(out.resolve(i + ".txt"), s);
         }
         check(Qr.of("x".repeat(200)) == null, "太长的要返回空");
-        System.out.println(bad == 0 ? "手机通知、旧设置升级都对" : bad + " 处不对");
-        if (bad > 0) System.exit(1);
+        remote();
+        System.out.println(bad == 0 ? "手机通知、遥控、旧设置升级都对" : bad + " 处不对");
+        System.exit(bad > 0 ? 1 : 0);
     }
 }

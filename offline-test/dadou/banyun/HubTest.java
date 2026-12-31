@@ -75,8 +75,18 @@ public final class HubTest {
             hub.tellChamber();
         }
 
+        public void parting(String why, int seconds) {
+        }
+
         public Session session() {
             return session;
+        }
+
+        String full;
+
+        @Override
+        public String full() {
+            return full;
         }
 
         public void chamber(Chamber c) {
@@ -113,6 +123,10 @@ public final class HubTest {
                 s.hub.tick(true);
                 s.session.tick();
             }
+    }
+
+    static Account store(String name, Path dir) {
+        return new Store(dir).load(name);
     }
 
     static void check(boolean ok, String what) {
@@ -205,6 +219,35 @@ public final class HubTest {
         int[] n = bot.hub.buddyNumbers();
         check(n != null && n.length == 8 && n[6] == -1 && mover.hub.buddyNumbers() == null, "搬运号的八个数字传到了珍珠号");
         check(bot.hub.near() && mover.hub.near() && Hub.numbers("1 2 3 4 5 6 7") == null && Hub.numbers("1 2 3 4 5 6 -1 8").length == 8, "数字写得不对就不收");
+
+        // ---- 两个号要一样的设置：哪边改了都跟着变
+        check(!bot.account.cfg.quit && bot.account.cfg.foe == 1, "一开始两边一样");
+        bot.account.cfg.quit = true;
+        run(300, bot, mover);
+        check(mover.account.cfg.quit, "珍珠号上选了搬完都退出，搬运号跟着变");
+        mover.account.cfg.quit = false;
+        mover.account.cfg.foe = 2;
+        run(300, bot, mover);
+        check(!bot.account.cfg.quit && bot.account.cfg.foe == 2, "搬运号上改回来，珍珠号跟着变");
+        mover.account.cfg.foe = 1;
+        run(300, bot, mover);
+
+        // ---- 哪些放货的箱子满了
+        List<Chest> where = new ArrayList<>();
+        for (int i = 0; i < 520; i++) where.add(Chest.of(new Pos(i * 3, 64, -7), new Pos(i * 3 + 1, 64, -7)));
+        bot.account.chamber.outputs = new ArrayList<>(where);
+        bot.save();
+        run(300, bot, mover);
+        check(mover.account.chamber.outputs.size() == 520, "520 个放货的箱子传到了搬运号");
+        mover.full = "1".repeat(139) + "0".repeat(381);
+        run(2600, bot, mover);
+        check(bot.account.chamber.full.equals(where.subList(0, 139)) && where.equals(store("Pearl_Bot", dir).chamber.outputs) && store("Pearl_Bot", dir).chamber.full.size() == 139, "满了的 139 个，珍珠号记住了，也存进了文件");
+        bot.account.chamber.outputs.remove(0); // 珍珠号刚改了选的箱子，搬运号还没收到：对不上的不理
+        check(!bot.account.chamber.fill(Chamber.mark(where), mover.full) && bot.account.chamber.full.size() == 139, "说的不是同一串箱子，就不理");
+        bot.save();
+        mover.full = null;
+        run(300, bot, mover);
+        check(mover.account.chamber.full.size() == 138 && mover.account.chamber.outputs.size() == 519, "取消选中的那个，满没满也一起忘掉");
 
         // ---- 谁的话该听
         bot.hub.chat("Stranger whispers: stop");

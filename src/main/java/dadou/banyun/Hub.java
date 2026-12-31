@@ -41,9 +41,14 @@ public final class Hub implements Talk, Link.Sink {
         default String numbers() {
             return "0 0 0 0 0 0 -1 -1";
         }
+
+        /** 珍珠号选的放货箱子哪些放满了，见 {@link dadou.banyun.flow.MoverFlow#full}。不知道就是 null。 */
+        default String full() {
+            return null;
+        }
     }
 
-    private static final int VERSION = 4;
+    private static final int VERSION = 6;
     private static final Pattern TYPED = Pattern.compile("^(?:w|msg|tell|whisper|pm|m|t)\\s+([A-Za-z0-9_]{1,16})\\s+(.+)$", Pattern.CASE_INSENSITIVE);
 
     private final Owner owner;
@@ -69,6 +74,10 @@ public final class Hub implements Talk, Link.Sink {
     private String told = "";
     /** 搬运号传来的数字，顺序见 {@link Owner#numbers}。 */
     private int[] buddyNumbers;
+    /** 上一次告诉珍珠号的，哪些箱子满了。 */
+    private String toldFull = "";
+    /** 两个号要一样的那几个设置，上一次说好的是什么。 */
+    private String rules = "";
     private String buddyState = "";
     private long buddyAt;
 
@@ -165,10 +174,14 @@ public final class Hub implements Talk, Link.Sink {
                 told = doing;
                 if (direct()) {
                     pipe.send(doing);
-                    if (a.role == Session.Role.MOVER) pipe.send("NU " + owner.numbers());
+                    if (a.role == Session.Role.MOVER) {
+                        pipe.send("NU " + owner.numbers());
+                        full(a);
+                    }
                 }
             }
         }
+        rules(a);
         if (!direct() && a.role == Session.Role.MOVER) peek(now);
         if (stores != 0 && now > stores && a.chamber != null) {
             stores = 0;
@@ -177,6 +190,34 @@ public final class Hub implements Talk, Link.Sink {
         }
         link.mode = a.link;
         link.tick(now, partner(), chatReady);
+    }
+
+    /** 珍珠号上点了「重新看」：哪些箱子满了不算数了，搬运号要重新去开。 */
+    public void again() {
+        if (direct()) pipe.send("AG");
+    }
+
+    private static String rule(Account a) {
+        return "RU " + (a.cfg.quit ? 1 : 0) + " " + a.cfg.foe;
+    }
+
+    /** 「搬完以后退不退出」「来了人怎么办」两个号要一样。在哪个号上改了，就告诉另一个。 */
+    private void rules(Account a) {
+        if (!direct()) return;
+        String now = rule(a);
+        if (now.equals(rules)) return;
+        rules = now;
+        pipe.send(now);
+    }
+
+    /** 哪些放货的箱子满了，变了就告诉珍珠号，由它存着。这一句只走本机直连。 */
+    private void full(Account a) {
+        String f = a.chamber == null ? null : owner.full();
+        if (f == null) return;
+        String line = "FU " + Chamber.mark(a.chamber.outputs) + " " + f;
+        if (line.equals(toldFull)) return;
+        toldFull = line;
+        pipe.send(line);
     }
 
     /** 按模式接上或拔掉直连。珍珠号等人连，搬运号去连。 */
@@ -253,6 +294,19 @@ public final class Hub implements Talk, Link.Sink {
             buddyAt = now();
         } else if (line.startsWith("NU ")) {
             buddyNumbers = numbers(line.substring(3));
+        } else if (line.equals("AG")) {
+            if (owner.account().role == Session.Role.MOVER) owner.session().mover.look();
+        } else if (line.matches("RU [01] [012]")) {
+            Account a = owner.account();
+            rules = line;
+            if (line.equals(rule(a))) return;
+            a.cfg.quit = line.charAt(3) == '1';
+            a.cfg.foe = line.charAt(5) - '0';
+            store.save(owner.me(), a);
+        } else if (line.startsWith("FU ")) {
+            String[] t = line.split(" ");
+            Account a = owner.account();
+            if (a.role == Session.Role.PEARL && a.chamber != null && t.length == 3 && t[1].matches("-?\\d{1,10}") && a.chamber.fill((int) Long.parseLong(t[1]), t[2])) store.save(owner.me(), a);
         } else if (line.startsWith("CH ")) {
             Chamber c = Store.chamber(line.substring(3));
             if (c != null && owner.account().role == Session.Role.MOVER) take(c);
@@ -263,7 +317,7 @@ public final class Hub implements Talk, Link.Sink {
 
     /** 八个数字，中间隔空格。写得不对就当没有。 */
     static int[] numbers(String s) {
-        if (!s.matches("-?\\d{1,9}( -?\\d{1,9}){7}")) return null;
+        if (!s.matches("-?\\d{1,9}( -?\\d{1,9}){7,15}")) return null;
         return java.util.Arrays.stream(s.split(" ")).mapToInt(Integer::parseInt).toArray();
     }
 
@@ -275,6 +329,9 @@ public final class Hub implements Talk, Link.Sink {
         if (!t[2].equals(other.name())) return false;
         if (t[1].equalsIgnoreCase(owner.me())) return false;
         greeted = true;
+        toldFull = "";
+        // 刚连上时要是不一样，听搬运号的
+        rules = a.role == Session.Role.MOVER ? "" : rule(a);
         buddyAt = 0;
         buddyNumbers = null;
         if (!t[3].equals(String.valueOf(VERSION))) ui.warn("两个客户端里的插件版本不一样，请都换成同一个文件");

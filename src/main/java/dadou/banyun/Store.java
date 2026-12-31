@@ -10,8 +10,12 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Stream;
 
 /** 读写每个账号的设置文件：meteor-client/dadou-banyun/账号名.json */
 public final class Store {
@@ -19,6 +23,11 @@ public final class Store {
     private static final Gson LINE = new GsonBuilder().disableHtmlEscaping().create();
 
     private final Path dir;
+
+    /** 这个插件自己的文件夹。 */
+    public Path dir() {
+        return dir;
+    }
     /** 等着写的，同一个账号只留最新的一份。 */
     private final Map<String, String> waiting = new LinkedHashMap<>();
     private final Object writing = new Object();
@@ -50,6 +59,30 @@ public final class Store {
             }
         }
         return new Account().fix();
+    }
+
+    private volatile Set<String> names = Set.of();
+    private long looked;
+
+    /** 这台电脑上用过这个插件的账号，都是小写。一分钟在后台看一次。 */
+    public Set<String> names() {
+        long now = System.nanoTime();
+        if (looked == 0 || now - looked > 60_000_000_000L) {
+            looked = now;
+            Work.run(() -> {
+                Set<String> l = new HashSet<>();
+                try (Stream<Path> s = Files.list(dir)) {
+                    // hunt.json 和 phone.json 是两个号共用的设置，不是账号。名字里有别的符号的也不是账号
+                    s.map(f -> f.getFileName().toString()).filter(f -> f.endsWith(".json")).map(f -> f.substring(0, f.length() - 5).toLowerCase(Locale.ROOT))
+                        .filter(f -> f.matches("[a-z0-9_]{2,16}") && !f.equals("hunt") && !f.equals("phone")).forEach(l::add);
+                    names = Set.copyOf(l);
+                } catch (IOException e) {
+                    // 文件夹还没有，下次再看
+                }
+                return null;
+            });
+        }
+        return names;
     }
 
     /** 偷看另一个号存的设置（同一个文件夹才有）。没有返回 null。 */

@@ -36,6 +36,10 @@ final class Guard {
     private final double[] loss = new double[HOT];
     private int at;
     private double blood = -1;
+    /** 平时血少于你设的数就走。正在打末影螨、刚打完的时候，按这个数来，不然刚打赢就得回家。 */
+    private double floor = 99;
+    /** 正在打。 */
+    private boolean busy;
 
     Guard(Game g, Cfg c) {
         this.g = g;
@@ -48,8 +52,36 @@ final class Guard {
         wound = "";
         woundAge = FRESH;
         blood = -1;
+        floor = 99;
+        busy = false;
         Arrays.fill(loss, 0);
         g.hurt(); // 之前受的伤不算
+    }
+
+    /** 开始打末影螨：挨几口没关系，血少于这个数再走。 */
+    void fight(double line) {
+        floor = line;
+        busy = true;
+        calm();
+    }
+
+    /** 还在打，换一条线。 */
+    void line(double line) {
+        floor = line;
+    }
+
+    /** 打完了。打死了的话，现在剩多少血就认多少，再挨一下才算危险；没打成就照平常的来。 */
+    void rest(boolean won) {
+        floor = won ? g.health() - 0.5 : 99;
+        busy = false;
+        calm();
+    }
+
+    /** 之前记着的「该走了」不算了。被人打的那种还要算。 */
+    private void calm() {
+        if (due != null && due.people()) return;
+        due = null;
+        dueFor = 0;
     }
 
     /** 每刻一次。有危险就返回为什么。 */
@@ -78,7 +110,8 @@ final class Guard {
         if (h != null && !h.by().isEmpty()) return new Danger(h.what(), true);
         String p = g.peril();
         if (p != null) return new Danger(p, false);
-        if (g.health() < c.blood) return new Danger((wound().isEmpty() ? "" : wound() + "，") + "血只剩 " + (int) Math.ceil(g.health()) + " 点", false);
+        if (!busy && g.health() >= c.blood) floor = 99; // 血长回来了，照平常的来
+        if (g.health() < Math.min(c.blood, floor)) return new Danger((wound().isEmpty() ? "" : wound() + "，") + "血只剩 " + (int) Math.ceil(g.health()) + " 点", false);
         return null;
     }
 

@@ -103,7 +103,7 @@ public final class Link implements DmQueue.Events {
     }
 
     private static boolean vital(String kind) {
-        return kind.equals("PAUSE") || kind.equals("STOP") || kind.equals("DONE") || kind.equals("NOGO");
+        return kind.equals("PAUSE") || kind.equals("STOP") || kind.equals("DONE") || kind.equals("NOGO") || kind.equals("QUIT");
     }
 
     /** 作废所有还没送到的普通指令，只留下暂停、停止、完成这类通知。 */

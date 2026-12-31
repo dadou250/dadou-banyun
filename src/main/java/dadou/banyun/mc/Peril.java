@@ -43,15 +43,15 @@ final class Peril {
     private Peril() {
     }
 
-    /** 自己人打的不算：另一个号，和 Meteor 好友名单里的。 */
-    private static boolean ours(Player p, String partner) {
-        return !partner.isEmpty() && p.getGameProfile().name().equalsIgnoreCase(partner) || Friends.get().isFriend(p);
+    /** 自己人：自己的那几个号，和 Meteor 好友名单里的。 */
+    static boolean ours(Player p, Predicate<String> mine) {
+        return mine.test(p.getGameProfile().name()) || Friends.get().isFriend(p);
     }
 
     // ------------------------------------------------------------------ 受伤
 
     /** 刚才那一下是谁、是什么弄的。 */
-    static Game.Hurt blame(String partner) {
+    static Game.Hurt blame(Predicate<String> mine) {
         DamageSource s = mc.player.getLastDamageSource();
         if (s == null) return new Game.Hurt("", "受伤了");
         Entity e = s.getEntity();
@@ -59,7 +59,7 @@ final class Peril {
         String did = id.contains("xplosion") ? "炸了" : id.contains("arrow") || id.contains("trident") ? "射中了" : "打了";
         if (e instanceof Player p && p != mc.player) {
             String n = p.getGameProfile().name();
-            return new Game.Hurt(ours(p, partner) ? "" : n, "被 " + n + " " + did);
+            return new Game.Hurt(ours(p, mine) ? "" : n, "被 " + n + " " + did);
         }
         if (e != null && e != mc.player) return new Game.Hurt("", "被" + e.getName().getString() + did);
         // 看不见是谁，但游戏说是玩家弄的

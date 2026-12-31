@@ -2,6 +2,7 @@ package dadou.banyun.flow;
 
 import dadou.banyun.core.Chamber;
 import dadou.banyun.core.Chest;
+import dadou.banyun.core.Loot;
 import dadou.banyun.core.Pos;
 
 import java.util.List;
@@ -55,10 +56,43 @@ public interface Game {
 
         void close();
 
+        /** 现在还能点几下。一下子点太多，服务器会断开连接，见 {@link Quota}。 */
+        default int quota() {
+            return 64;
+        }
+
+        /** 打开以后，服务器又把里面的样子发来过几次。点一下会回一次。 */
+        default int answers() {
+            return 0;
+        }
+
         /** 这一格是萤石。 */
         default boolean glow(int slot) {
             return false;
         }
+
+        /** 这一格是潜影盒的话，里面装着什么，一样东西一项。不是潜影盒、空盒、看不到里面，都是空的。 */
+        default List<Loot.Stack> inside(int slot) {
+            return List.of();
+        }
+    }
+
+    /** 一样东西叫什么，照游戏现在用的语言。认不出来就把名字原样还回去。 */
+    default String itemName(String id) {
+        return id;
+    }
+
+    /**
+     * 背包里的这一格现在是不是潜影盒。格子照打开箱子时下半边的顺序数：0 到 26 是背包的三排，27 到 35 是快捷栏。
+     * 默认说不是（当它已经放出去了）。
+     */
+    default boolean bagBoxAt(int slot) {
+        return false;
+    }
+
+    /** 现在身上每个潜影盒里装着什么，一个盒子一项。 */
+    default List<List<Loot.Stack>> bagBoxes() {
+        return List.of();
     }
 
     /**
@@ -233,7 +267,22 @@ public interface Game {
         return true;
     }
 
+    /** 从上次问到现在，点格子的情况，写进日志用。不知道就是空的。 */
+    default String pulse() {
+        return "";
+    }
+
     // ---- 防着突发情况
+
+    /** 看得见的、不认识的人叫什么。没有就是 null。 */
+    default String stranger() {
+        return null;
+    }
+
+    /** 你这一两分钟里碰过这个窗口的键盘或者鼠标：人就在旁边，正在用这个号。 */
+    default boolean attended() {
+        return false;
+    }
 
     /** 另一个号在不在这个服务器上。看不出来就当它在。 */
     default boolean mate() {
@@ -252,6 +301,20 @@ public interface Game {
 
     /** 马上就要出大事：掉进岩浆了，旁边的苦力怕要炸了。没有就是 null。 */
     default String peril() {
+        return null;
+    }
+
+    /** 看得见的末影螨：最近的离我几格，身边有几只，咬一口掉几点血。 */
+    record Mites(double near, int count, double bite) {
+    }
+
+    /** 没有末影螨是 null。 */
+    default Mites mites() {
+        return null;
+    }
+
+    /** 站在原地打死它们，附近一只都不剩了算成功。一直够不着、打太久算失败。 */
+    default Job swat() {
         return null;
     }
 

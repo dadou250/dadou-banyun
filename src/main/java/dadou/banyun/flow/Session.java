@@ -47,6 +47,10 @@ public final class Session implements MoverFlow.Out, PearlFlow.Trouble {
         default void bed(Pos at) {
         }
 
+        /** 过几秒就要关游戏了，说一声。 */
+        default void parting(String why, int seconds) {
+        }
+
         void changed();
     }
 
@@ -76,8 +80,8 @@ public final class Session implements MoverFlow.Out, PearlFlow.Trouble {
     private int autoIn, autoTries;
     /** 这一次开始是自己接着跑的，没成也不吵你。 */
     private boolean quiet;
-    /** 多久没有另一个号的动静了。 */
-    private int apart;
+    /** 多久没有另一个号的动静了；多久不在自己该在的地方了。 */
+    private int apart, adrift;
     /** 连着几次都是一自杀就掉线。 */
     private int dropped;
     /** 自己接着跑之前，是为什么停着的。没跑成的话还写它。 */
@@ -85,11 +89,20 @@ public final class Session implements MoverFlow.Out, PearlFlow.Trouble {
     /** 是你自己按的暂停：人就在旁边，说不定正拿着这个号在用，什么都不动。 */
     private boolean byHand;
     private int nextIdle = 800;
+    /** 马上要退出游戏了，因为什么。不退就是 null。 */
+    private String bye;
+    /** 说要退到现在多少刻了，至少等多少刻；告诉另一个号的那句话。 */
+    private int byeFor, byeAt;
+    private String byeId;
 
+    /** 搬完以后等这么多刻再退，你在旁边的话来得及喊停；来了人就只等把话说完。最多等多久。 */
+    private static final int CALM_BYE = 300, SOFT_BYE = 40, FAST_BYE = 10, LAST_BYE = 200;
+    /** 你喊过「先别退」，或者正在用另一个号：下一次跑起来以前，停着的时候来了人也不退。 */
+    private boolean excused;
     /** 掉线回来以后，要连着这么多刻都好好的才接着跑；没成的话隔这么久再试；最多试几次。 */
     private static final int SURE = 100, AGAIN = 600, TRIES = 10;
-    /** 另一个号的游戏没动静这么多刻，就当它没了。 */
-    private static final int GONE = 200;
+    /** 另一个号的游戏没动静这么多刻，就当它没了；不在自己该在的地方这么多刻，就当是被送去排队了。 */
+    private static final int GONE = 200, ADRIFT = 40;
 
     public Session(Game g, Talk talk, Ui ui, Cfg c, Hooks hooks, Random rnd) {
         this.g = g;
@@ -121,6 +134,11 @@ public final class Session implements MoverFlow.Out, PearlFlow.Trouble {
         return reason;
     }
 
+    /** 现在停着，而且是你自己叫停的（按键、面板、手机），不是出了问题停下来的。 */
+    public boolean byHand() {
+        return state == State.PAUSED && byHand;
+    }
+
     public boolean running() {
         return state == State.RUNNING;
     }
@@ -142,9 +160,9 @@ public final class Session implements MoverFlow.Out, PearlFlow.Trouble {
     }
 
     /** 上次搬到一半，游戏突然没了：停在那里，等你说继续。 */
-    public void restore(int moved, int trips) {
+    public void restore(int moved, int trips, List<Chest> emptied) {
         if (state != State.IDLE || role != Role.MOVER) return;
-        mover.recall(moved, trips);
+        mover.recall(moved, trips, emptied);
         state = State.PAUSED;
         reason = "上次搬到一半游戏就关了，已经搬了 " + moved + " 盒。两个号都站好以后点继续，会接着搬";
         hooks.changed();
@@ -158,6 +176,13 @@ public final class Session implements MoverFlow.Out, PearlFlow.Trouble {
     // ------------------------------------------------------------------ 你下的命令
 
     public void order(Order o) {
+        if (bye != null && o != Order.PULL) {
+            stay();
+            auto = false; // 等你自己点继续
+            talk.send("STAY");
+            ui.info("好，先不退出了");
+            if (o == Order.STOP || o == Order.PAUSE) return;
+        }
         if (o != Order.PULL) {
             quiet = false;
             auto = false;
@@ -256,6 +281,8 @@ public final class Session implements MoverFlow.Out, PearlFlow.Trouble {
         goId = null;
         askId = null;
         apart = 0;
+        adrift = 0;
+        excused = false;
         if (role == Role.PEARL) pearl.begin(fresh);
         else {
             if (auto) mover.keep();
@@ -282,6 +309,11 @@ public final class Session implements MoverFlow.Out, PearlFlow.Trouble {
             if (code.equals("USER")) auto = false;
             return;
         }
+        // 正要回家放好货就退出，半路却做不下去了：不等了，直接退
+        if (role == Role.MOVER && !mover.leaving().isEmpty() && !code.equals("USER") && !code.equals("QUIT")) {
+            leave(mover.leaving() + "。没等到把货放好：" + text);
+            return;
+        }
         auto = c.rejoin && code.equals("LEFT") && (state == State.RUNNING || wasPaused && quiet);
         autoIn = SURE;
         byHand = code.equals("USER");
@@ -294,7 +326,7 @@ public final class Session implements MoverFlow.Out, PearlFlow.Trouble {
         talk.forget();
         if (tell) talk.send("PAUSE", code);
         if (code.equals("USER")) ui.info("已暂停，两个号都停了。发 resume 或点「继续」接着跑");
-        else ui.alarm("已暂停：" + text + (auto ? "。两个号都回来以后会自己接着搬" : ""));
+        else if (!code.equals("QUIT")) ui.alarm("已暂停：" + text + (auto ? "。两个号都回来以后会自己接着搬" : ""));
         if (mine && !code.equals("USER")) ui.phone(auto ? "掉线了" : "停下来了", text + (auto ? "。回来以后会自己接着搬" : ""));
         hooks.changed();
     }
@@ -344,13 +376,13 @@ public final class Session implements MoverFlow.Out, PearlFlow.Trouble {
                 go(m);
             }
             case "NOGO" -> {
+                String why = Codes.text(m.arg(0));
                 if (state != State.IDLE) {
                     pearl.end(false);
                     mover.end(false);
-                    back("对方没准备好");
+                    back("还不能继续：" + why);
                 }
                 boolean mine = quiet && auto;
-                String why = Codes.text(m.arg(0));
                 quiet = false;
                 if (m.arg(0).equals("WAIT") && hopeful()) {
                     if (!mine) await(why);
@@ -379,6 +411,29 @@ public final class Session implements MoverFlow.Out, PearlFlow.Trouble {
             case "DONE" -> {
                 stop(false);
                 ui.alarm("搬运号说：" + (m.arg(0).equals("1") ? "全部搬完了" : "结束了") + "，共搬 " + m.arg(1) + " 盒，" + m.arg(2) + " 趟");
+                if (m.arg(3).equals("1")) part("全部搬完了", CALM_BYE);
+                else if (c.quit) { // 只在这个号上打开了，也算两个号的
+                    part("全部搬完了", CALM_BYE);
+                    byeId = talk.send("QUIT", "DONE");
+                }
+            }
+            case "QUIT" -> {
+                String why = m.arg(0).equals("DONE") ? "全部搬完了" : Codes.text(m.arg(0));
+                boolean calm = m.arg(0).equals("DONE"), soft = m.arg(1).equals("1");
+                if (excused || soft && g.attended()) { // 你刚喊过别退；或者本来就停着，你又正在用这个号：谁都不退
+                    if (!excused) ui.warn("另一个号说：" + why + "。你正在用这个号，先不退出");
+                    excused = true;
+                    talk.send("STAY");
+                    return;
+                }
+                if (state == State.RUNNING || state == State.STARTING) pause("QUIT", why, false, false);
+                if (bye != null) return;
+                if (!calm) ui.alarm("另一个号说：" + why + "。两个号马上退出游戏");
+                part(why, calm ? CALM_BYE : soft ? SOFT_BYE : FAST_BYE);
+            }
+            case "STAY" -> {
+                if (bye != null) ui.info("另一个号说先不退出了");
+                stay();
             }
             case "HAND" -> {
                 if (role == Role.PEARL) pull();
@@ -391,6 +446,101 @@ public final class Session implements MoverFlow.Out, PearlFlow.Trouble {
                 } else if (role == Role.MOVER && mover.handles(m) && state == State.RUNNING) mover.got(m);
             }
         }
+    }
+
+    // ------------------------------------------------------------------ 退出游戏
+
+    /** 两个号都退出游戏，关掉就不会自己连回来。回来以后点继续，会接着搬。 */
+    @Override
+    public void leave(String why) {
+        leave(why, false);
+    }
+
+    /**
+     * 你在手机上叫两个号退出。
+     *
+     * @param home 搬运号正在外面的话，先把手上这一趟送回家再退，货不会留在半路。做不到就马上退
+     * @return 是不是要先回家
+     */
+    public boolean quit(String why, boolean home) {
+        if (bye != null) return false;
+        if (home && state == State.RUNNING && role == Role.MOVER && mover.retreat(why, true)) return true;
+        leave(why, false);
+        return false;
+    }
+
+    /** @param soft 本来就停着：多等一会儿，你要是正在用另一个号，就不退了 */
+    private void leave(String why, boolean soft) {
+        if (bye != null) return;
+        if (state == State.RUNNING || state == State.STARTING) pause("QUIT", why, false, false);
+        talk.renew();
+        byeId = talk.send("QUIT", why, soft ? 1 : 0);
+        ui.alarm(why + "。两个号马上退出游戏");
+        last = why + "。" + (role == Role.MOVER ? "一共搬了 " + mover.moved() + " 盒。" : "") + "不会自己连回来。你回来以后两个号都进服，点继续就接着搬";
+        if (!soft) farewell(); // 停着的时候可能会作罢，真的要关了再发
+        part(why, soft ? SOFT_BYE : FAST_BYE);
+    }
+
+    /** 发到手机上的最后一句。发过了就是 null。 */
+    private String last;
+
+    private void farewell() {
+        if (last != null) ui.phone("两个号都退出了", last);
+        last = null;
+    }
+
+    private void part(String why, int wait) {
+        bye = why;
+        byeFor = 0;
+        byeAt = wait;
+        if (wait > 20) hooks.parting(why, wait / 20);
+        hooks.changed();
+    }
+
+    private void stay() {
+        bye = null;
+        byeId = null;
+        last = null;
+        excused = true;
+        hooks.changed();
+    }
+
+    /** 马上要退出游戏了，因为什么。不退就是 null。 */
+    public String parting() {
+        return bye;
+    }
+
+    /** 还有几秒退出。 */
+    public int partingIn() {
+        return Math.max(0, (byeAt - byeFor + 19) / 20);
+    }
+
+    /** 每刻问一次，没进服的时候也要问。该关游戏了就返回 true：话已经送到另一个号了，活板门、盖子也都恢复原样了。 */
+    public boolean goodbye() {
+        if (bye == null) return false;
+        byeFor++;
+        if (byeFor < byeAt) return false;
+        boolean told = byeId == null || !talk.near() || talk.fate(byeId) != Link.Fate.WAITING; // 另一个号的游戏没开着，就不用等它
+        if ((!told || pearl.phase() != PearlFlow.Phase.OFF) && byeFor < byeAt + LAST_BYE) return false;
+        farewell();
+        return true;
+    }
+
+    /** 附近来了不认识的人。在目标基地就先回家放好货再退；家里来了人，两个号都马上退。 */
+    private void watchOut() {
+        if (c.foe == 0 || bye != null || elsewhere()) return;
+        String who = g.stranger();
+        if (who == null) return;
+        String why = "看到不认识的人 " + who;
+        if (state == State.RUNNING && role == Role.MOVER && c.foe == 1 && mover.retreat(why)) return;
+        leave(why + (role == Role.PEARL || !mover.farFromHome() ? "，在自己基地" : "，在目标基地"), state != State.RUNNING);
+    }
+
+    /** 不在自己该在的地方：被送去排队了，或者复活到了出生点。那里的人不算。 */
+    private boolean elsewhere() {
+        if (role == Role.MOVER) return !mover.based();
+        Chamber ch = pearl.chamber;
+        return ch == null || ch.door == null || !g.ready() || !ch.dim.equals(g.dim()) || g.dist(ch.door) > 64;
     }
 
     /** 会让搬运号掉线的功能只拦一次：你看过以后再点一次开始，就照你的意思走。 */
@@ -460,7 +610,7 @@ public final class Session implements MoverFlow.Out, PearlFlow.Trouble {
             boolean mine = quiet && auto;
             quiet = false;
             if (state == State.RUNNING) mover.end(false);
-            if (state == State.STARTING) back("没准备好");
+            if (state == State.STARTING) back("还不能继续：" + p);
             else if (state == State.RUNNING) state = State.IDLE;
             boolean later = !mine && m.num(0, 0) == 0 && mover.absent() && hopeful();
             if (later) await("搬运号还没回到基地");
@@ -508,7 +658,15 @@ public final class Session implements MoverFlow.Out, PearlFlow.Trouble {
             pause("LEFT", "另一个号没动静了，它的游戏关了、崩了，或者整个卡住了", false);
             return;
         }
-        if (g.lagging()) return;
+        // 好好地跑着，突然不在自己该在的地方了：等两秒，还是这样就停下来，回来以后自己接着跑
+        adrift = state == State.RUNNING && (role == Role.MOVER ? mover.adrift() : g.ready() && g.alive() && elsewhere()) ? adrift + 1 : 0;
+        if (adrift > ADRIFT) {
+            pause("LEFT", "突然不在自己基地附近了。多半是服务器重启，被送去排队了", true);
+            return;
+        }
+        // 停着的时候也要看：掉线了等着回来，或者半夜出了问题停在那里，你多半不在旁边。你自己按的暂停不算，正在用这个号也不算
+        if (state == State.RUNNING || state == State.PAUSED && !byHand && !excused && !g.attended()) watchOut();
+        if (g.lagging() || adrift > 0) return;
         pearl.tick();
         if (state == State.RUNNING && role == Role.MOVER) mover.tick();
     }
@@ -538,12 +696,16 @@ public final class Session implements MoverFlow.Out, PearlFlow.Trouble {
     }
 
     @Override
-    public void finished(String text) {
+    public void finished(String text, String brief) {
         state = State.IDLE;
         reason = "";
-        talk.send("DONE", 1, mover.moved(), mover.trips());
+        // 最后一趟路上看到了不认识的人，也一样要退
+        boolean quit = c.quit || !mover.leaving().isEmpty();
+        byeId = talk.send("DONE", 1, mover.moved(), mover.trips(), quit ? 1 : 0);
         ui.alarm(text);
-        ui.phone("全部搬完了", text);
+        ui.phone("全部搬完了", brief + (mover.leaving().isEmpty() ? "" : "。最后" + mover.leaving()) + (quit ? "。两个号马上退出游戏" : ""));
+        if (mover.clean()) ui.emptied();
+        if (quit) part("全部搬完了", CALM_BYE);
         hooks.changed();
     }
 

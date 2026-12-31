@@ -1,0 +1,160 @@
+// 天然图鉴。由 tools/natural.py 生成，不要手改。
+// 量了 20428 个区块：荒野 14378 个，ANCIENT 423、BASTION 199、CAMP 77、DESERT 31、END_CITY 102、FORTRESS 582、HUT 11、IGLOO 11、JUNGLE 7、MANSION 117、MINESHAFT 2166、MONUMENT 40、OCEAN_RUIN 58、OUTPOST 97、RUINED 61、SHIPWRECK 62、STRONGHOLD 77、TRAIL 51、TRIAL 360、VILLAGE 900。废弃传送门在地狱里会换成黑石那一套，另外照游戏自带的图纸补全过
+@overworld
+acacia_leaves acacia_log air allium amethyst_block amethyst_cluster andesite azalea azalea_leaves azure_bluet bamboo bamboo_sapling basalt bedrock bee_nest big_dripleaf
+big_dripleaf_stem birch_leaves birch_log blue_ice blue_orchid bone_block brain_coral brain_coral_block brain_coral_fan brain_coral_wall_fan brown_mushroom
+brown_mushroom_block brown_terracotta bubble_column bubble_coral bubble_coral_block bubble_coral_fan bubble_coral_wall_fan budding_amethyst bush cactus cactus_flower
+calcite cave_vines cave_vines_plant cherry_leaves cherry_log cinnabar clay closed_eyeblossom coal_ore coarse_dirt cobblestone cocoa copper_ore cornflower creaking_heart
+dandelion dark_oak_leaves dark_oak_log dead_brain_coral dead_brain_coral_block dead_brain_coral_fan dead_brain_coral_wall_fan dead_bubble_coral dead_bubble_coral_block
+dead_bubble_coral_fan dead_bubble_coral_wall_fan dead_bush dead_fire_coral dead_fire_coral_block dead_fire_coral_fan dead_fire_coral_wall_fan dead_horn_coral
+dead_horn_coral_block dead_horn_coral_fan dead_horn_coral_wall_fan dead_tube_coral dead_tube_coral_block dead_tube_coral_fan dead_tube_coral_wall_fan deepslate
+deepslate_coal_ore deepslate_copper_ore deepslate_diamond_ore deepslate_emerald_ore deepslate_gold_ore deepslate_iron_ore deepslate_lapis_ore deepslate_redstone_ore
+diamond_ore diorite dirt dripstone_block emerald_ore fern fire fire_coral fire_coral_block fire_coral_fan fire_coral_wall_fan firefly_bush flowering_azalea
+flowering_azalea_leaves frogspawn frosted_ice glow_lichen gold_ore golden_dandelion granite grass_block gravel hanging_roots horn_coral horn_coral_block horn_coral_fan
+horn_coral_wall_fan ice infested_deepslate infested_stone iron_ore jungle_leaves jungle_log kelp kelp_plant lapis_ore large_amethyst_bud large_fern lava leaf_litter
+light_gray_terracotta lilac lily_of_the_valley lily_pad magma_block mangrove_leaves mangrove_log mangrove_propagule mangrove_roots medium_amethyst_bud melon moss_block
+moss_carpet mossy_cobblestone moving_piston mud muddy_mangrove_roots mushroom_stem mycelium oak_leaves oak_log obsidian open_eyeblossom orange_poplar_leaves
+orange_terracotta orange_tulip oxeye_daisy packed_ice pale_hanging_moss pale_moss_block pale_moss_carpet pale_oak_leaves pale_oak_log peony pink_petals pink_tulip podzol
+pointed_dripstone poplar_log poppy potent_sulfur powder_snow pumpkin raw_copper_block raw_iron_block red_mushroom red_mushroom_block red_poplar_leaves red_sand
+red_sandstone red_shrub red_terracotta red_tulip redstone_ore resin_clump rooted_dirt rose_bush sand sandstone sculk sculk_catalyst sculk_sensor sculk_shrieker sculk_vein
+sea_pickle seagrass shelf_mushroom short_dry_grass short_grass small_amethyst_bud small_dripleaf smooth_basalt snow snow_block spore_blossom spruce_leaves spruce_log
+stone sugar_cane sulfur sulfur_spike sunflower sweet_berry_bush tall_dry_grass tall_grass tall_seagrass terracotta tube_coral tube_coral_block tube_coral_fan
+tube_coral_wall_fan tuff turtle_egg vine water white_terracotta white_tulip wildflowers wither_rose yellow_poplar_leaves yellow_terracotta
+@the_nether
+air ancient_debris basalt bedrock blackstone bone_block brown_mushroom cave_air crimson_fungus crimson_nylium crimson_roots crimson_stem dried_ghast fire glowstone gravel
+lava magma_block moving_piston nether_gold_ore nether_quartz_ore nether_sprouts nether_wart_block netherrack red_mushroom shroomlight soul_fire soul_sand soul_soil
+twisting_vines twisting_vines_plant warped_fungus warped_nylium warped_roots warped_stem warped_wart_block weeping_vines weeping_vines_plant wither_rose
+@the_end
+air bedrock chorus_flower chorus_plant dragon_egg end_gateway end_portal end_stone fire iron_bars moving_piston obsidian wall_torch
+@overworld_old
+acacia_leaves acacia_log air allium andesite azure_bluet bedrock birch_leaves birch_log blue_orchid bone_block brown_mushroom brown_mushroom_block brown_terracotta bush
+cactus cactus_flower cinnabar clay coal_ore coarse_dirt cobblestone cocoa dandelion dark_oak_leaves dark_oak_log dead_bush diamond_ore diorite dirt emerald_ore fern fire
+firefly_bush frosted_ice gold_ore golden_dandelion granite grass_block gravel ice infested_stone iron_ore jungle_leaves jungle_log lapis_ore large_fern lava leaf_litter
+light_gray_terracotta lilac lily_pad melon mossy_cobblestone moving_piston mushroom_stem mycelium oak_leaves oak_log obsidian orange_poplar_leaves orange_terracotta
+orange_tulip oxeye_daisy packed_ice peony pink_tulip podzol poplar_log poppy potent_sulfur pumpkin red_mushroom red_mushroom_block red_poplar_leaves red_sand
+red_sandstone red_shrub red_terracotta red_tulip redstone_ore rose_bush sand sandstone shelf_mushroom short_dry_grass short_grass snow snow_block spruce_leaves spruce_log
+stone sugar_cane sulfur sulfur_spike sunflower tall_dry_grass tall_grass terracotta vine water white_terracotta white_tulip wildflowers wither_rose yellow_poplar_leaves
+yellow_terracotta
+@the_nether_old
+air bedrock brown_mushroom cave_air fire glowstone gravel lava magma_block moving_piston nether_quartz_ore netherrack red_mushroom soul_fire soul_sand wither_rose
+#VILLAGE
+acacia_door:8 acacia_fence:50 acacia_fence_gate:1 acacia_planks:96 acacia_pressure_plate:2 acacia_sapling:2 acacia_slab:45 acacia_stairs:97 acacia_wood:80 barrel:6
+beetroots:40 bell:2 blast_furnace:2 blue_bed:2 blue_carpet:3 bookshelf:11 brewing_stand:1 bricks:2 brown_wall_banner:24 campfire:1 carrots:60 cartography_table:1 chest:3
+chiseled_sandstone:1 cobblestone_slab:2 cobblestone_stairs:40 cobblestone_wall:14 cobweb:30 composter:2 crafting_table:3 cut_sandstone:107 cyan_bed:1 diorite_slab:4
+diorite_stairs:5 diorite_wall:6 dirt_path:184 farmland:100 fletching_table:1 furnace:4 glass_pane:24 granite_stairs:2 granite_wall:2 green_bed:2 green_carpet:2
+grindstone:2 hay_block:20 iron_bars:16 jack_o_lantern:1 jungle_button:41 jungle_door:10 jungle_fence:2 jungle_fence_gate:2 jungle_trapdoor:4 ladder:10 lantern:9 lectern:2
+light_blue_glazed_terracotta:12 light_gray_wool:10 lime_bed:3 lime_carpet:1 lime_glazed_terracotta:4 lime_terracotta:3 loom:2 melon_stem:14 netherrack:53 oak_door:10
+oak_fence:36 oak_fence_gate:4 oak_planks:212 oak_pressure_plate:4 oak_slab:30 oak_stairs:160 oak_trapdoor:20 orange_bed:2 orange_carpet:2 orange_glazed_terracotta:1
+orange_stained_glass_pane:4 potatoes:80 potted_cactus:8 potted_dandelion:1 potted_dead_bush:5 potted_poppy:1 potted_spruce_sapling:1 pumpkin_stem:17 purple_bed:2
+purple_carpet:6 red_bed:1 red_carpet:3 sandstone_slab:77 sandstone_stairs:4 sandstone_wall:40 smithing_table:1 smoker:1 smooth_sandstone:284 smooth_sandstone_slab:63
+smooth_sandstone_stairs:29 smooth_stone:48 smooth_stone_slab:40 spruce_door:10 spruce_fence:37 spruce_fence_gate:1 spruce_planks:159 spruce_pressure_plate:2
+spruce_slab:63 spruce_stairs:24 spruce_trapdoor:41 spruce_wall_sign:2 spruce_wood:23 stone_bricks:1 stone_button:3 stonecutter:1 stripped_acacia_log:11
+stripped_oak_log:24 stripped_oak_wood:2 stripped_spruce_log:125 stripped_spruce_wood:114 torch:10 wall_torch:13 water_cauldron:4 wheat:100 white_bed:4 white_carpet:4
+white_glazed_terracotta:8 white_stained_glass_pane:10 white_wool:9 yellow_bed:2 yellow_carpet:4 yellow_glazed_terracotta:6 yellow_stained_glass_pane:10 yellow_wool:9
+~acacia_log:44 ~acacia_wood:14 ~birch_log:4 ~cherry_log:23 ~hay_block:13 ~oak_log:50 ~poplar_log:1 ~spruce_log:113 ~spruce_wood:17 ~stripped_acacia_log:4
+~stripped_oak_log:4 ~stripped_spruce_log:34 ~stripped_spruce_wood:20
+#STRONGHOLD
+bookshelf:240 chest:3 cobblestone_stairs:18 cobweb:19 cracked_stone_bricks:334 end_portal_frame:12 infested_stone_bricks:92 iron_bars:49 iron_door:10 ladder:7
+mossy_stone_bricks:482 oak_door:12 oak_fence:25 oak_planks:72 smooth_stone_slab:31 spawner:1 stone_brick_slab:13 stone_brick_stairs:8 stone_bricks:852 stone_button:11
+torch:6 wall_torch:8
+~oak_log:7
+#MINESHAFT
+chest:2 cobweb:91 dark_oak_fence:28 dark_oak_planks:208 iron_chain:229 netherrack:128 oak_fence:109 oak_planks:310 rail:52 spawner:2 wall_torch:4 =leaves:4
+~birch_log:6 ~jungle_log:5 ~oak_log:30 ~poplar_log:27 ~spruce_log:5
+#FORTRESS
+chest:3 nether_brick_fence:107 nether_brick_stairs:36 nether_bricks:9246 nether_wart:20 spawner:2
+#BASTION
+blackstone_slab:79 blackstone_stairs:30 blackstone_wall:25 chest:5 chiseled_polished_blackstone:26 cracked_polished_blackstone_bricks:2717
+gilded_blackstone:72 gold_block:19 iron_chain:15 lantern:24 nether_brick_fence:12 nether_bricks:788 nether_wart:6 polished_basalt:47
+polished_blackstone_brick_stairs:82 polished_blackstone_bricks:4899 quartz_block:4 smooth_quartz:2 smooth_quartz_slab:2 spawner:1 =chest:2
+~basalt:1
+#END_CITY
+brewing_stand:1 chest:3 dragon_wall_head:1 end_rod:44 end_stone_bricks:326 ender_chest:1 ladder:14 magenta_stained_glass:70 magenta_wall_banner:16 purpur_block:1200
+purpur_pillar:638 purpur_slab:82 purpur_stairs:301
+~purpur_pillar:59
+#MONUMENT
+dark_prismarine:52 gold_block:8 prismarine:961 prismarine_bricks:913 rail:2 sea_lantern:23 wet_sponge:30
+#MANSION
+attached_melon_stem:16 attached_pumpkin_stem:16 birch_fence:17 birch_planks:768 birch_slab:9 birch_stairs:39 black_carpet:2 black_wall_banner:2 black_wool:150
+blue_carpet:12 blue_wool:46 bookshelf:192 brown_carpet:12 brown_wool:18 carved_pumpkin:1 cauldron:4 chest:42 cobblestone_slab:25 cobblestone_stairs:154
+cobblestone_wall:87 cobweb:95 cyan_carpet:4 cyan_wool:19 damaged_anvil:1 dark_oak_door:4 dark_oak_fence:59 dark_oak_fence_gate:2 dark_oak_planks:1436 dark_oak_sapling:58
+dark_oak_stairs:141 diamond_block:1 farmland:32 glass:99 glass_pane:108 gray_carpet:15 gray_wall_banner:1 gray_wool:10 green_carpet:39 green_wool:12
+infested_cobblestone:24 iron_bars:2 iron_door:8 ladder:42 lapis_block:1 lever:4 light_blue_carpet:8 light_blue_wool:56 light_gray_carpet:23 light_gray_wall_banner:3
+light_gray_wool:182 lime_carpet:14 lime_wool:2 magenta_carpet:4 oak_fence:88 oak_planks:194 oak_slab:117 oak_stairs:67 orange_wool:11 pink_carpet:8 polished_andesite:146
+potted_allium:5 potted_azure_bluet:1 potted_birch_sapling:3 potted_blue_orchid:2 potted_dandelion:1 potted_oxeye_daisy:2 potted_poppy:1 potted_red_tulip:3
+potted_white_tulip:5 purple_carpet:16 rail:18 red_carpet:205 red_wool:4 redstone_wire:5 smooth_stone_slab:92 spawner:1 tnt:2 torch:24 trapped_chest:1 wall_torch:6
+water_cauldron:1 wheat:32 white_carpet:138 white_wool:98 yellow_carpet:3 yellow_wool:4 =chest:16 =leaves:1
+~dark_oak_log:253 ~oak_log:8
+#TRIAL
+barrel:8 black_bed:1 black_stained_glass:4 blue_bed:1 brown_bed:1 candle:10 chest:3 chiseled_sandstone:4 chiseled_tuff:31 chiseled_tuff_bricks:474 cobbled_deepslate:24
+cobweb:7 copper_block:20 crafting_table:1 cyan_bed:2 decorated_pot:23 dispenser:8 flower_pot:6 gray_bed:1 green_bed:1 hopper:3 iron_chain:66 ladder:53 light_blue_bed:1
+light_gray_bed:1 light_gray_stained_glass:111 lime_bed:2 magenta_bed:2 mangrove_wood:2 oak_button:8 oak_fence:1 oak_pressure_plate:2 oak_slab:2 orange_bed:1
+oxidized_copper_trapdoor:1 oxidized_cut_copper:11 pink_bed:1 polished_andesite:4 polished_tuff:1024 polished_tuff_slab:4 potted_dead_bush:6 purple_bed:2 red_bed:1
+red_candle:4 red_concrete:16 red_glazed_terracotta:4 redstone_wire:1 stone_bricks:8 stone_button:4 trial_spawner:6 tripwire:9 tripwire_hook:4 tuff_bricks:5109 vault:6
+waxed_chiseled_copper:27 waxed_copper_block:694 waxed_copper_bulb:56 waxed_copper_door:2 waxed_copper_grate:206 waxed_cut_copper:15 waxed_cut_copper_slab:24
+waxed_cut_copper_stairs:12 waxed_exposed_copper_bulb:13 waxed_oxidized_chiseled_copper:1 waxed_oxidized_copper:1024 waxed_oxidized_copper_bulb:8
+waxed_oxidized_copper_door:6 waxed_oxidized_copper_grate:33 waxed_oxidized_copper_trapdoor:44 waxed_oxidized_cut_copper:223 waxed_oxidized_cut_copper_slab:11
+waxed_oxidized_cut_copper_stairs:69 waxed_weathered_copper_bulb:14 white_bed:1 white_concrete:4 white_stained_glass:8 yellow_bed:1 =leaves:25
+~birch_log:6 ~mangrove_wood:1 ~muddy_mangrove_roots:1 ~oak_log:10
+#ANCIENT
+blue_carpet:10 blue_wool:39 campfire:1 candle:52 chest:3 chiseled_deepslate:133 cobbled_deepslate:390 cobbled_deepslate_slab:3 cobbled_deepslate_stairs:44
+cobbled_deepslate_wall:12 comparator:9 cracked_deepslate_bricks:268 cracked_deepslate_tiles:174 cyan_carpet:10 cyan_wool:25 dark_oak_fence:21 dark_oak_planks:97
+deepslate_brick_slab:40 deepslate_brick_stairs:45 deepslate_brick_wall:9 deepslate_bricks:1024 deepslate_tile_slab:111 deepslate_tile_stairs:305 deepslate_tile_wall:65
+deepslate_tiles:1024 furnace:1 glass:4 glass_pane:138 gray_carpet:221 gray_wool:566 iron_trapdoor:1 ladder:92 lectern:1 lever:1 light_blue_carpet:20 light_blue_wool:31
+netherrack:85 note_block:2 piston_head:4 polished_basalt:138 polished_deepslate:436 polished_deepslate_slab:3 polished_deepslate_stairs:41 polished_deepslate_wall:40
+redstone_block:2 redstone_lamp:20 redstone_torch:4 redstone_wall_torch:8 redstone_wire:52 reinforced_deepslate:55 repeater:13 skeleton_skull:1 soul_fire:20
+soul_lantern:10 soul_sand:20 sticky_piston:5 stone_pressure_plate:3 target:1 torch:4 white_candle:31
+~birch_log:4 ~dark_oak_log:12 ~deepslate:1 ~jungle_log:5 ~oak_log:21 ~polished_basalt:124
+#DESERT
+blue_terracotta:1 chest:4 chiseled_sandstone:35 cut_sandstone:181 gray_wool:144 polished_deepslate:9 polished_deepslate_wall:4 sandstone_slab:1 sandstone_stairs:7
+soul_lantern:4 stone_pressure_plate:1 suspicious_sand:6 tnt:9
+#JUNGLE
+chest:2 chiseled_stone_bricks:3 cobblestone_stairs:24 dispenser:2 lever:3 redstone_wire:15 repeater:1 sticky_piston:3 tripwire:5 tripwire_hook:4
+~oak_log:13
+#IGLOO
+brewing_stand:1 chest:1 chiseled_stone_bricks:7 cobweb:1 cracked_stone_bricks:8 crafting_table:1 furnace:1 infested_chiseled_stone_bricks:2 infested_mossy_stone_bricks:1
+infested_stone_bricks:6 iron_bars:4 ladder:28 light_gray_carpet:3 mossy_stone_bricks:17 oak_trapdoor:1 oak_wall_sign:1 polished_andesite:1 potted_cactus:1 red_bed:1
+red_carpet:2 redstone_torch:1 spruce_slab:1 spruce_stairs:2 stone_bricks:173 wall_torch:3 water_cauldron:1 white_carpet:9
+~oak_log:12 ~spruce_log:5
+#HUT
+cauldron:1 crafting_table:1 oak_fence:4 potted_red_mushroom:1 spruce_planks:84 spruce_stairs:26
+#RUINED
+chest:1 chiseled_polished_blackstone:6 chiseled_stone_bricks:6 cracked_polished_blackstone_bricks:9 cracked_stone_bricks:11 crying_obsidian:4
+gold_block:6 iron_bars:22 iron_chain:22 mossy_stone_brick_slab:21 mossy_stone_brick_stairs:15 mossy_stone_brick_wall:4 mossy_stone_bricks:15
+netherrack:669 obsidian:31 polished_blackstone:7 polished_blackstone_brick_slab:40 polished_blackstone_brick_stairs:20
+polished_blackstone_brick_wall:4 polished_blackstone_bricks:63 polished_blackstone_slab:10 smooth_stone_slab:10 stone:7 stone_brick_slab:40
+stone_brick_stairs:25 stone_brick_wall:4 stone_bricks:63 stone_slab:10 =leaves:68
+~oak_log:17
+#SHIPWRECK
+birch_fence:16 birch_planks:67 birch_slab:20 birch_stairs:19 chest:3 dark_oak_door:2 dark_oak_fence:7 dark_oak_planks:155 dark_oak_slab:6 dark_oak_stairs:98
+dark_oak_trapdoor:14 jungle_door:2 jungle_fence:15 jungle_planks:166 jungle_slab:31 jungle_stairs:112 jungle_trapdoor:10 oak_door:2 oak_fence:16 oak_planks:252
+oak_slab:32 oak_stairs:182 oak_trapdoor:16 spruce_door:2 spruce_fence:35 spruce_planks:175 spruce_slab:70 spruce_stairs:105 spruce_trapdoor:11
+~dark_oak_log:10 ~jungle_log:10 ~oak_log:18 ~spruce_log:6
+#OCEAN_RUIN
+bricks:10 chest:1 chiseled_sandstone:18 chiseled_stone_bricks:55 cracked_stone_bricks:301 cut_sandstone:152 dark_oak_planks:8 light_blue_terracotta:4
+mossy_stone_bricks:301 polished_diorite:4 polished_granite:24 prismarine:7 purple_glazed_terracotta:4 sandstone_stairs:10 sea_lantern:4 spruce_planks:9
+stone_brick_stairs:24 stone_bricks:301 suspicious_gravel:8 suspicious_sand:5
+#OUTPOST
+birch_planks:290 carved_pumpkin:6 chest:1 cobblestone_slab:4 cobblestone_stairs:33 cobblestone_wall:8 crafting_table:2 dark_oak_fence:64 dark_oak_planks:347
+dark_oak_slab:45 dark_oak_stairs:18 hay_block:6 mossy_cobblestone_slab:4 mossy_cobblestone_stairs:33 mossy_cobblestone_wall:8 torch:4 white_wall_banner:8 white_wool:40
+~dark_oak_log:56 ~oak_log:4
+#TRAIL
+black_glazed_terracotta:22 blast_furnace:2 blue_terracotta:74 brick_slab:18 brick_stairs:22 brick_wall:9 bricks:234 brown_stained_glass:1 campfire:3 cartography_table:1
+cauldron:1 coal_block:2 composter:1 cracked_stone_bricks:27 crafting_table:1 cyan_glazed_terracotta:2 cyan_terracotta:66 damaged_anvil:1 furnace:1 gray_terracotta:42
+grindstone:1 iron_bars:2 ladder:3 light_blue_glazed_terracotta:29 light_gray_glazed_terracotta:20 loom:1 mud_brick_slab:22 mud_brick_stairs:18 mud_brick_wall:9
+mud_bricks:205 orange_glazed_terracotta:19 packed_mud:23 smithing_table:1 smooth_stone_slab:1 stone_bricks:30 suspicious_gravel:32 yellow_glazed_terracotta:22
+~birch_log:4 ~oak_log:29
+#CAMP
+acacia_fence:8 bamboo_fence:8 barrel:4 birch_fence:8 birch_stairs:1 campfire:1 carrots:7 cherry_fence:8 cherry_sapling:1 chest:3 cobblestone_wall:6 cobweb:27
+crafting_table:1 dirt_path:37 farmland:7 hay_block:4 jungle_fence:8 jungle_sapling:1 mossy_cobblestone_wall:9 oak_fence:8 oak_planks:6 oak_stairs:2
+oxidized_copper_chest:1 oxidized_copper_golem_statue:1 oxidized_copper_lantern:1 pale_oak_fence:8 poplar_fence:8 potatoes:5 resin_block:3 spruce_fence:8 spruce_planks:15
+straw_bed:4 stripped_spruce_log:5 water_cauldron:1 wheat:7 white_wool_stairs:60 =chest:1 =leaves:28
+~acacia_log:5 ~birch_log:6 ~cherry_log:19 ~jungle_log:5 ~oak_log:17 ~pale_oak_log:5 ~poplar_log:24 ~spruce_log:7 ~stripped_spruce_log:2
+#OLD_VILLAGE
+acacia_door:4 acacia_fence:60 acacia_planks:260 acacia_stairs:80 beetroots:100 black_wool:6 bookshelf:14 carrots:100 chest:1 chiseled_sandstone:4 cobblestone_stairs:40
+cobweb:20 crafting_table:1 cut_sandstone:120 dirt_path:184 farmland:100 furnace:2 glass_pane:24 iron_bars:16 ladder:12 oak_door:4 oak_fence:60 oak_planks:260
+oak_pressure_plate:4 oak_slab:30 oak_stairs:80 potatoes:100 sandstone_slab:60 sandstone_stairs:80 smooth_sandstone:260 smooth_stone_slab:40 spruce_door:4 spruce_fence:60
+spruce_planks:260 spruce_stairs:80 stone_brick_slab:20 stone_slab:30 torch:10 wall_torch:12 wheat:100
+~acacia_log:60 ~oak_log:60 ~spruce_log:60
+#DUNGEON
+chest:2 cobblestone:256 mossy_cobblestone:256 spawner:1 =chest:1

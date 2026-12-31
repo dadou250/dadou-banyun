@@ -2,7 +2,11 @@ package dadou.banyun.flow;
 
 /** 可调的参数，单位都是游戏刻（20 刻 = 1 秒）或格。 */
 public class Cfg {
-    /** 每点一次格子隔几刻。 */
+    /** 一口气点完：一刻里能点几下就点几下，只受 {@link Quota} 管。关掉就是一格一格点，隔多久看下面那个数。 */
+    public boolean burst = true;
+    /** 一小段时间里最多点几下。因为点太快被踢过的话，会自己调低。 */
+    public int most = Quota.FULL;
+    /** 一格一格点的时候，每点一次格子隔几刻。 */
     public int click = 3;
     /** 要等服务器确认的时候，安静多少刻才算没被退回来。 */
     public int confirm = 12;
@@ -36,6 +40,10 @@ public class Cfg {
     public int tries = 3;
     /** 血少于这么多就回家，满血是 20。被珍珠拉一下要掉 5 点，路上还可能再挨一下，所以要留够。0 是都不管：被人打、苦力怕、岩浆也不管。 */
     public int blood = 14;
+    /** 目标基地脚边有末影螨，先打死它再搬。 */
+    public boolean swat = true;
+    /** 珍珠号选好的放货箱子，从第一个选中的开始放，放满一个再放下一个。关掉就是哪个近放哪个。 */
+    public boolean inOrder = true;
     /** 离开目标基地前看一眼复活的那张床。 */
     public boolean bed = true;
     /** 床不能用、旁边又没有备用的：站在原地等你来弄。关掉就是带着货回家停下，但那样你得自己再把它带过去。 */
@@ -46,8 +54,21 @@ public class Cfg {
     public boolean rejoin = true;
     /** 珍珠盒里剩下不到几颗就提醒。 */
     public int stock = 5;
+    /** 值钱的先搬：开工先把选中的箱子都打开看一眼（只看不拿），然后从最值钱的箱子搬起（看的是箱子里平均每盒值多少，不是盒数）。关着就照老样子，从近的搬起。 */
+    public boolean rich = false;
+    /** 全部搬完以后，两个号都关掉游戏。哪个号打开了都算。 */
+    public boolean quit = false;
+    /** 附近来了不认识的人怎么办：0 不管，被打了才回家躲；1 回家放好货、放好珍珠，再两个号都退出；2 两个号马上退出。 */
+    public int foe = 1;
+    /** 这一轮老是对不上数，先一格一格点。不存盘。 */
+    public transient boolean tame;
     /** 网络来回一趟要几刻。按游戏里显示的延迟自动算，不用你填，也不存盘。0 就是还不知道。 */
     public transient int lag;
+
+    /** 现在是不是一口气点完。 */
+    boolean rush() {
+        return burst && !tame;
+    }
 
     /** 要等服务器确认时，安静多少刻才算完：你填的那个数，和「来回一趟再多一点」，哪个大用哪个。 */
     int calm() {
@@ -57,6 +78,8 @@ public class Cfg {
     /** 防止参数被改到离谱的值。 */
     public void clamp() {
         click = in(click, 1, 20);
+        most = in(most, 20, 76);
+        foe = in(foe, 0, 2);
         confirm = in(confirm, 4, 60);
         settle = in(settle, 4, 200);
         watch = in(watch, 60, 600);

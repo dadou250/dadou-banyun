@@ -16,4 +16,8 @@ public interface Ui {
     /** 只写进日志，不在聊天栏显示。 */
     default void note(String text) {
     }
+
+    /** 选好的箱子全搬空了，一盒都没落下。 */
+    default void emptied() {
+    }
 }

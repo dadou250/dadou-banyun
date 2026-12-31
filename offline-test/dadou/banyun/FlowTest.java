@@ -3,11 +3,13 @@ package dadou.banyun;
 import dadou.banyun.core.Chamber;
 import dadou.banyun.core.Chest;
 import dadou.banyun.core.Link;
+import dadou.banyun.core.Loot;
 import dadou.banyun.core.Msg;
 import dadou.banyun.core.Pos;
 import dadou.banyun.core.Whisper;
 import dadou.banyun.flow.Cfg;
 import dadou.banyun.flow.Game;
+import dadou.banyun.flow.Quota;
 import dadou.banyun.flow.Session;
 import dadou.banyun.flow.Talk;
 import dadou.banyun.flow.Ui;
@@ -17,6 +19,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -88,6 +91,13 @@ public final class FlowTest {
         boolean localUp = true, vanish, homeEnder = true, srcEnder = true, smallHome, junk, gear, autoRespawn, badChest, lag, far, noPearls;
         /** 背包 36 格全是杂物；目标箱子也全满。 */
         boolean stuffed, brim;
+        /** 什么毛病都没有的一轮：数字要一盒不差。 */
+        boolean exact;
+        /** 潜影盒里装的东西有几类（0 是都当空盒）；值钱的先搬；珍珠号选的放货箱子里，前几个定了种类。 */
+        int kinds, sorts;
+        /** 点击会被退回的场景里，也查清单和家里的东西对不对得上。 */
+        boolean list;
+        boolean rich;
         /** 不复查拿空的箱子。 */
         boolean trust;
         /** 有个箱子在这么多刻以前打不开，后来又好了；自己基地有几个箱子打不开；自己基地的箱子在这么多刻以前全打不开。 */
@@ -103,6 +113,8 @@ public final class FlowTest {
         double visit, hostile, deadly;
         /** 被怪盯上，一下一下地打；苦力怕点着了；一下就被炸死。 */
         double mob, creeper, burst;
+        /** 每拉一次珍珠，人原来站的地方冒出末影螨的机会（真的是 0.05）；冒出来的够不着的机会。 */
+        double mite, shy;
         /** 前面这么多刻里，床边有岩浆，一起来就烧。 */
         int trapFor;
         /** 床被拆掉；旁边有几张备用床；用的是重生锚，一开始有几格电，旁边盒子里有几块萤石。 */
@@ -122,6 +134,17 @@ public final class FlowTest {
         boolean tight;
         /** 「应急」那一页的设置随便改过。 */
         boolean odd;
+        /** 每一刻里，发往服务器的路突然堵住半秒到三秒的机会：堵着的时候发的，通了以后一起到。 */
+        double stall;
+        /** 点了格子，服务器不回话（没有东西不对就不说）。 */
+        boolean mute;
+        /** 从第几个到第几个要搬的箱子走不过去，到什么时候为止。 */
+        int wallFrom, wallTo;
+        /** 从远处走回来以后，最多过多少刻才看得见珍珠（路堵着，服务器还不知道人回来了）。 */
+        int late;
+        /** 多少格以内看得见珍珠。28 格以外看不见就当不知道，不能说没有。 */
+        int see = 28;
+        long wallUntil;
     }
 
     /** 掉在地上的一个潜影盒。 */
@@ -198,6 +221,11 @@ public final class FlowTest {
         Rest spawn;
         final Pos glowBox = new Pos(100_006, 64, 1);
         Foe foe;
+        /** 自己基地来的人。 */
+        String guest;
+        /** 每个箱子被打开过几次，走不过去、白试了几次。 */
+        final Map<Pos, Integer> opened = new HashMap<>();
+        int walls;
         int itemId, mobHits, mobDamage;
         long mobNext, swell = -1;
         /** 在地上放到消失的、被别人拿走的盒子；人死着的时候拉掉的珍珠；复活到别处的次数；意外死了几次，其中死在家里几次；半路回家几次。 */
@@ -218,11 +246,16 @@ public final class FlowTest {
                 Slots s = new Slots(54);
                 for (int j = 0; j < 54; j++) {
                     double q = f.brim ? 0 : r.nextDouble();
-                    if (q < 0.8) s.put(j, Game.Kind.BOX, 1);
+                    if (q < 0.8) s.put(j, Game.Kind.BOX, 1 + (f.kinds > 0 ? 1 + r.nextInt(f.kinds) : 0));
                     else if (q < 0.85) s.put(j, Game.Kind.OTHER, 1 + r.nextInt(64));
                 }
                 total += s.boxes();
                 boxes.put(c.a(), s);
+                worth0.put(c, worth(s));
+                rate0.put(c, s.boxes() == 0 ? 0 : worth(s) / (double) s.boxes());
+                int[] had = new int[Loot.Kind.values().length + 1];
+                for (int q0 = 0; q0 < s.k.length; q0++) if (s.k[q0] == Game.Kind.BOX) had[kindOf(s.n[q0] - 1).worth()]++;
+                start.put(c, had);
             }
             if (f.badChest || f.badFor > 0) dead = src.get(r.nextInt(src.size()));
             int n = f.smallHome ? 1 : chests + 3 + f.homeBad * 2;
@@ -278,6 +311,11 @@ public final class FlowTest {
         }
 
         /** 目标基地里发生的事。 */
+        /** 末影螨：有几只，在打的那只还剩几点血，活了多久，下一口什么时候；一共冒出来几只，咬了几口，打死几只。 */
+        int mites, miteHp, miteLife, spawned, bites, swatted;
+        long miteBite;
+        boolean was;
+
         void world() {
             ground.removeIf(i -> {
                 if (now - i.born < 6000) return false;
@@ -308,6 +346,25 @@ public final class FlowTest {
             boolean stay = beaten >= 0 && mover.hp > 16 && mover.cfg.blood > 0 && mover.session.running() && bot.session.running() && pearls.size() == 1 && bot.online;
             linger = stay ? linger + 1 : 0;
             longest = Math.max(longest, linger);
+            // 末影螨守在那里。人走了区块就停了，它不会老；人一回来，过两三秒就扑上来，一秒咬一口
+            if (f.mite > 0) {
+                boolean now0 = here && mover.alive;
+                if (was && !here && mover.alive && mover.online && mover.up && r.nextDouble() < f.mite) {
+                    if (mites++ == 0) miteHp = 8;
+                    miteLife = 0;
+                    spawned++;
+                }
+                if (now0 && !was) miteBite = now + 40 + r.nextInt(60);
+                was = now0;
+                if (now0 && mites > 0) {
+                    if (++miteLife > 2400) mites = 0;
+                    else if (now >= miteBite) {
+                        miteBite = now + (20 + r.nextInt(6)) / Math.min(2, mites);
+                        mover.hit(3, "", "被末影螨打了");
+                        bites++;
+                    }
+                }
+            }
             if (!here || !mover.alive) {
                 mobHits = 0;
                 swell = -1;
@@ -360,7 +417,68 @@ public final class FlowTest {
         void pick(List<Chest> l) {
             for (Chest c : home) if (chamber.outputs.isEmpty() || chamber.outputs.contains(c)) until.put(c, now);
             chamber.outputs = new ArrayList<>(l);
+            chamber.sorts.clear();
+            // 前几个箱子定了种类：第一个只放图腾，第二个只放鞘翅……
+            for (int i = 0; i < f.sorts && i < l.size(); i++) chamber.kind(l.get(i), kindOf(1 + i % Math.max(1, f.kinds)));
         }
+
+        /** 盒子上的记号是第几类，对应真的哪一类。 */
+        static final String[] TAGS = {"", "totem_of_undying", "elytra", "netherite_ingot", "diamond_sword", "end_crystal", "firework_rocket", "cobblestone"};
+
+        static List<Loot.Stack> inside(int tag) {
+            return tag <= 0 || tag >= TAGS.length ? List.of() : List.of(new Loot.Stack(TAGS[tag], 1, tag == 7));
+        }
+
+        static Loot.Kind kindOf(int tag) {
+            return Loot.box(inside(tag));
+        }
+
+        /** 一个箱子里的盒子一共值多少。 */
+        static int worth(Slots s) {
+            int w = 0;
+            for (int i = 0; i < s.k.length; i++) if (s.k[i] == Game.Kind.BOX) w += kindOf(s.n[i] - 1).worth();
+            return w;
+        }
+
+        /** 还没清点完就开始拿了的话，记在这里。 */
+        String early;
+        /** 家里按种类放也放得下（这些场景都是）；按种类算过几次。 */
+        boolean fits = true;
+        int sortChecked;
+
+        /** 清点、值钱的先搬：搬运号开过哪些箱子，从哪些里面拿过东西。每一刻看一次。 */
+        void track() {
+            if (f.kinds == 0) return;
+            for (Chest c : src) {
+                if (opened.containsKey(c.a()) || opened.containsKey(c.b())) peeked.add(c);
+                // 值钱的先搬：一个箱子拿到一半的时候，留下的不能比拿走的值钱
+                if (f.rich && f.exact) {
+                    Slots now0 = boxes.get(c.a());
+                    int[] left = new int[Loot.Kind.values().length + 1], had = start.get(c);
+                    for (int i = 0; i < now0.k.length; i++) if (now0.k[i] == Game.Kind.BOX) left[kindOf(now0.n[i] - 1).worth()]++;
+                    int top = -1, low = 99;
+                    for (int w = 0; w < left.length; w++) {
+                        if (left[w] > 0) top = w;
+                        if (had[w] > left[w]) low = Math.min(low, w);
+                    }
+                    if (top >= 0 && low < 99 && top > low && cherry == null) cherry = "箱子里留下的盒子（值 " + top + "）比拿走的（值 " + low + "）值钱，时刻 " + now;
+                }
+                if (taken.contains(c) || worth(boxes.get(c.a())) >= worth0.get(c)) continue;
+                taken.add(c);
+                long seen = src.stream().filter(q -> opened.containsKey(q.a()) || opened.containsKey(q.b())).count();
+                if (taken.size() == 1 && seen < src.size()) early = "还没清点完就开始拿了：看了 " + seen + " 个，一共 " + src.size() + " 个，时刻 " + now;
+            }
+        }
+
+        /** 开工时每个目标箱子值多少；搬运号打开过哪些；从哪些里面拿过东西，照先后。 */
+        final Map<Chest, Integer> worth0 = new HashMap<>();
+        /** 开工时每个目标箱子里，值多少的盒子各有几个；拿到一半时留下了更值钱的，记在这里。 */
+        final Map<Chest, int[]> start = new HashMap<>();
+        String cherry;
+        /** 开工时每个目标箱子平均每盒值多少。值钱的先搬，看的是这个。 */
+        final Map<Chest, Double> rate0 = new HashMap<>();
+        final java.util.Set<Chest> peeked = new HashSet<>();
+        final List<Chest> taken = new ArrayList<>();
 
         /** 随便挑几个。 */
         List<Chest> some(int n) {
@@ -413,7 +531,15 @@ public final class FlowTest {
 
         /** 现在世界里有的珍珠：主人不在线的话，珍珠跟着他的存档走，他回来才又出现。 */
         List<String> seen() {
-            return mover.online ? pearls : pearls.stream().filter(p -> !p.startsWith("mover/")).toList();
+            return mover.online && mover.lobby == null ? pearls : pearls.stream().filter(p -> !p.startsWith("mover/")).toList();
+        }
+
+        /** 真的服务器：四秒里收到第 80 下点击就断开连接。 */
+        void clicked(Client c) {
+            c.landed.add(now);
+            while (c.landed.peek() < now - 80) c.landed.poll();
+            c.most = Math.max(c.most, c.landed.size());
+            if (c.landed.size() >= 80) throw new AssertionError("点太快，四秒里 " + c.landed.size() + " 下，被服务器断开了");
         }
 
         void whisper(Client from, String to, String text) {
@@ -463,6 +589,11 @@ public final class FlowTest {
         /** 有没有别的功能会让它一自杀就掉线。 */
         String risk;
         final Random r;
+        /** 自己数着的点击额度；服务器那边最近收到点击的时刻，和四秒里最多收到过几下；路堵到什么时候。 */
+        final Quota quota = new Quota();
+        final Deque<Long> landed = new ArrayDeque<>();
+        int most;
+        long stalled;
         /** 鼠标上拿着的：客户端以为的、服务器那边真的。 */
         final Slots hand = new Slots(1), held = new Slots(1);
 
@@ -471,6 +602,7 @@ public final class FlowTest {
             this.name = name;
             this.r = r;
             if (r.nextInt(4) > 0) cfg.lag = s.way * 2 + 1; // 有时候拿不到延迟
+            cfg.foe = 0; // 来了人就退出的，另外测
             boot(role);
         }
 
@@ -564,7 +696,7 @@ public final class FlowTest {
             session.mover.sources.addAll(old.mover.sources);
             session.mover.setHomeChests(old.mover.homeChests());
             session.mover.bed = bedSaved;
-            if (old.state() != Session.State.IDLE) session.restore(old.mover.moved(), old.mover.trips());
+            if (old.state() != Session.State.IDLE) session.restore(old.mover.moved(), old.mover.trips(), old.mover.emptied());
             busyUntil = s.now + 20;
         }
 
@@ -588,13 +720,26 @@ public final class FlowTest {
             }
         }
 
+        /** 现在发出去的，过几刻才到服务器。先发的一定先到。 */
+        int way() {
+            return (int) Math.max(s.way, stalled - s.now + s.way);
+        }
+
         void tick() {
             if (!up) return;
+            if (s.f.stall > 0 && s.now > stalled && r.nextDouble() < s.f.stall) stalled = s.now + 10 + r.nextInt(50);
             String l;
             while ((l = pipeIn.poll()) != null) link.fromLocal(l);
             link.tick(s.now * 50, other.name, online);
             if (online) session.tick();
+            if (session.goodbye()) { // 关掉游戏
+                quitAt = s.now;
+                crash();
+            }
         }
+
+        /** 自己关掉游戏是什么时候，-1 是没关过。 */
+        long quitAt = -1;
 
         void move(double nx, double ny, double nz, String d, boolean water) {
             x = nx;
@@ -657,7 +802,7 @@ public final class FlowTest {
             openEpoch++;
             // 关容器的包也要过一会儿才到。到了以后，服务器把手上的东西放回背包
             int l = life;
-            s.after(s.way, () -> {
+            s.after(way(), () -> {
                 if (l != life || held.k[0] == Kind.EMPTY) return;
                 for (int i = 0; i < 36; i++) if (inv.k[i] == Kind.EMPTY) {
                     inv.put(i, held.k[0], held.n[0]);
@@ -671,7 +816,7 @@ public final class FlowTest {
         }
 
         void die() {
-            if (!alive) return;
+            if (!alive || lobby != null) return;
             shut();
             int lost = inv.boxes();
             if (lost > 0) throw new AssertionError("自杀时身上还有 " + lost + " 盒！");
@@ -688,7 +833,7 @@ public final class FlowTest {
         }
 
         void doRespawn() {
-            if (alive) return;
+            if (alive || lobby != null) return;
             life++;
             alive = true;
             aliveSeen = true;
@@ -781,6 +926,18 @@ public final class FlowTest {
         }
 
         @Override
+        public boolean bagBoxAt(int slot) {
+            return slot >= 0 && slot < 36 && view.k[slot < 27 ? slot + 9 : slot - 27] == Kind.BOX;
+        }
+
+        @Override
+        public List<List<Loot.Stack>> bagBoxes() {
+            List<List<Loot.Stack>> l = new ArrayList<>();
+            for (int i = 0; i < view.k.length; i++) if (view.k[i] == Kind.BOX) l.add(Server.inside(view.n[i] % Slots.GLOW - 1));
+            return l;
+        }
+
+        @Override
         public Bag bag() {
             int b = 0, e = 0, o = 0, p = 0;
             for (Kind q : view.k) {
@@ -796,7 +953,7 @@ public final class FlowTest {
         public void command(String text) {
             if (!text.startsWith("kill")) throw new AssertionError(text);
             if (r.nextDouble() < s.f.killDrop) return;
-            s.after(s.way + 1 + r.nextInt(15), this::die); // 比前面点的那些晚到
+            s.after(way() + 1 + r.nextInt(15), this::die); // 比前面点的那些晚到
         }
 
         @Override
@@ -881,8 +1038,17 @@ public final class FlowTest {
                     fail("走不过去");
                     return;
                 }
+                if (stalled + s.way > s.now) { // 路堵着，要等通了服务器才收得到
+                    left = (int) (stalled + s.way - s.now);
+                    return;
+                }
                 if (!alive) {
                     fail("打不开");
+                    return;
+                }
+                for (int i = s.f.wallFrom; i < s.f.wallTo && s.now < s.f.wallUntil; i++) if (s.src.get(i).has(at)) {
+                    s.walls++;
+                    fail("走不过去，路可能被挡住了");
                     return;
                 }
                 if (target == null || r.nextDouble() < s.f.openFail || s.dead != null && s.dead.has(at) && (s.f.badChest || s.now < s.f.badFor) || s.shut(at)) {
@@ -893,6 +1059,8 @@ public final class FlowTest {
                 y = at.y();
                 z = at.z() + 2.5;
                 shut();
+                s.opened.merge(at, 1, Integer::sum);
+                if (System.getProperty("show") != null) s.log.add(s.now + " [开箱] " + at + " " + name);
                 openBox = target;
                 openView = target.copy();
                 view.set(inv); // 打开容器时服务器会整页同步
@@ -914,9 +1082,20 @@ public final class FlowTest {
 
         final class View implements Box {
             final int epoch;
+            int answers;
 
             View(int epoch) {
                 this.epoch = epoch;
+            }
+
+            @Override
+            public int quota() {
+                return quota.free(s.now * 50, cfg.most);
+            }
+
+            @Override
+            public int answers() {
+                return answers;
             }
 
             @Override
@@ -952,6 +1131,11 @@ public final class FlowTest {
                 return slot < size() ? openView.glow(slot) : view.glow(inv(slot));
             }
 
+            @Override
+            public List<Loot.Stack> inside(int slot) {
+                return at(slot) == Kind.BOX ? Server.inside(count(slot) - 1) : List.of();
+            }
+
             /**
              * 发一下点击：客户端先猜结果，过 way 刻服务器才处理到，处理完把那一刻整箱的样子发回来，盖掉客户端猜的。
              * 后面几下服务器还没处理到，所以刚搬走的会先变回原样，过一会儿又搬走。
@@ -960,13 +1144,17 @@ public final class FlowTest {
                 Slots b = openBox;
                 int l = life;
                 guess.run();
-                s.after(s.way, () -> {
+                quota.used(epoch, s.now * 50);
+                s.after(way(), () -> {
+                    s.clicked(Client.this);
                     if (l != life || !s.boxes.containsValue(b) && b != s.ender) return; // 人死了，或者箱子没了：点了不算
                     real.run();
-                    if (!tell) return;
+                    if (!tell || s.f.mute) return;
                     Slots x = b.copy(), y = inv.copy(), z = held.copy();
                     s.after(s.way + 1, () -> {
+                        quota.answered(epoch, s.now * 50);
                         if (!open()) return; // 已经关了，这个回话不认
+                        answers++;
                         openView.set(x);
                         view.set(y);
                         hand.set(z);
@@ -1190,8 +1378,15 @@ public final class FlowTest {
 
         @Override
         public Chamber.View look(Chamber c) {
-            if (!ready() || c.door.dist(x, y, z) > 28) return Chamber.View.UNLOADED;
+            if (!ready()) return Chamber.View.UNLOADED;
+            double far = c.door.dist(x, y, z);
+            if (far > 28 && (far > s.f.see || s.seen().isEmpty())) {
+                farAt = s.now;
+                lateFor = s.f.late > 0 ? r.nextInt(s.f.late) : 0;
+                return Chamber.View.UNLOADED;
+            }
             boolean me = session.role() == Session.Role.MOVER;
+            if (me && placed() && s.now - farAt < lateFor) return new Chamber.View(true, true, true, s.doorOpen, s.lidOpen, !s.mover.inWater, 0, 0, 0);
             int mine = 0, known = 0;
             boolean near = s.mover.online && s.chamber.door.dist(s.mover.x, s.mover.y, s.mover.z) < 60;
             for (String p : s.seen()) {
@@ -1201,6 +1396,17 @@ public final class FlowTest {
                 if (s.known.contains(p)) known++;
             }
             return new Chamber.View(true, true, true, s.doorOpen, s.lidOpen, !s.mover.inWater, s.seen().size(), mine, known);
+        }
+
+        long farAt = -9999;
+        int lateFor;
+
+        /** 珍珠已经放好了：这时候才会走远又走回来。 */
+        boolean placed() {
+            return switch (session.mover.phase()) {
+                case UNLOAD, UNSTASH, WATCH, CHECK, AUDIT -> true;
+                default -> false;
+            };
         }
 
         @Override
@@ -1232,7 +1438,46 @@ public final class FlowTest {
 
         @Override
         public boolean mate() {
-            return other.online;
+            return other.online && lobby == null && other.lobby == null;
+        }
+
+        /** 被服务器送去排队了：原来站在哪，回来还站在那里。 */
+        double[] lobby;
+        /** 去排队的时候正死着：在那边是活的，回来还是死亡画面。 */
+        boolean corpse;
+
+        void queue(boolean go) {
+            if (go == (lobby != null)) return;
+            if (go) {
+                lobby = new double[]{x, y, z};
+                corpse = !alive;
+                move(8, 100, 8, SRC, false);
+            } else {
+                double[] w = lobby;
+                lobby = null;
+                move(w[0], w[1], w[2], SRC, false);
+            }
+            if (!corpse) return;
+            life++;
+            alive = aliveSeen = go;
+            hp = hpSeen = go ? 20 : 0;
+        }
+
+        int eyed;
+        /** 你正在用这个号。 */
+        boolean used;
+
+        @Override
+        public boolean attended() {
+            return used;
+        }
+
+        /** 在外面看得见来的人，在家里看得见家里来的人。连着看见一秒才算。 */
+        @Override
+        public String stranger() {
+            String who = !up || !online ? null : lobby != null ? "Lobby_Guy" : Server.away(this) ? s.foe == null ? null : s.foe.name : s.guest;
+            eyed = who == null ? 0 : eyed + 1;
+            return eyed >= 20 ? who : null;
         }
 
         @Override
@@ -1245,6 +1490,43 @@ public final class FlowTest {
             Hurt h = hurt;
             hurt = null;
             return h;
+        }
+
+        @Override
+        public Mites mites() {
+            if (!Server.away(this) || s.mites == 0) return null;
+            return new Mites(s.now >= s.miteBite - 20 ? 1 + r.nextDouble() : 4 + r.nextDouble() * 4, s.mites, 3);
+        }
+
+        @Override
+        public Job swat() {
+            boolean shy = r.nextDouble() < s.f.shy;
+            return new Step() {
+                int t;
+
+                @Override
+                public State poll() {
+                    if (st != State.RUNNING) return st;
+                    if (openBox != null) shut();
+                    if (!alive || !Server.away(Client.this)) fail("人不在那里了");
+                    else if (++t > 280) fail("用了太久还没做完");
+                    else if (s.mites == 0) st = State.OK;
+                    else if (shy && t > 60) fail("它一直不过来，够不着");
+                    else if (!shy && t % (s.mites > 1 ? 6 : 11) == 0 && s.now >= s.miteBite - 25 && r.nextDouble() < 0.85) {
+                        s.miteBite = Math.max(s.miteBite, s.now + 8); // 打一下它会退开
+                        if (--s.miteHp <= 0) {
+                            s.miteHp = 8;
+                            s.mites--;
+                            s.swatted++;
+                        }
+                    }
+                    return st;
+                }
+
+                @Override
+                void done() {
+                }
+            };
         }
 
         @Override
@@ -1409,6 +1691,15 @@ public final class FlowTest {
         String why = "";
     }
 
+    /** 选了放货的箱子：要照选的顺序，放满一个再放下一个。 */
+    static void line(Server s) {
+        // 定了种类的箱子另算（它们只放那一类，空着是应该的）：照先后一个个放满，说的是什么都能放的那些
+        List<Chest> l = s.chamber.outputs.stream().filter(c -> s.chamber.kind(c) == null).toList();
+        int end = -1;
+        for (int i = 0; i < l.size(); i++) if (s.boxes.get(l.get(i).a()).boxes() > 0) end = i;
+        for (int i = 0; i < end; i++) if (s.boxes.get(l.get(i).a()).free() > 0) throw new AssertionError("第 " + (i + 1) + " 个选的箱子还空着 " + s.boxes.get(l.get(i).a()).free() + " 格，就放到第 " + (end + 1) + " 个里去了");
+    }
+
     static Result run(long seed, Fault f, int chests, boolean print) {
         Random r = new Random(seed);
         Server s = new Server(r, f, chests);
@@ -1421,10 +1712,13 @@ public final class FlowTest {
         s.mover.session.mover.sourceDim = SRC;
         s.mover.session.mover.sources.addAll(s.src);
         s.mover.cfg.pearlFirst = s.bot.cfg.pearlFirst = seed % 4 != 3; // 四分之一的时候用老顺序：先卸货，最后放珍珠
+        s.mover.cfg.burst = seed % 5 != 4; // 五分之一的时候一格一格点
+        s.mover.cfg.click = 1 + (int) (seed % 4);
         if (f.far) s.mover.cfg.homeRadius = 64;
         if (f.throwFail > 0) s.strictDeath = false; // 珍珠随时会自己弹掉，刚看完就没了怪不到流程
         if (f.gear) s.mover.gear = 5;
         if (f.trust) s.mover.cfg.recheck = false;
+        s.mover.cfg.rich = f.rich;
         if (f.picks != 0 || f.repick > 0) {
             s.mover.session.mover.setHomeChests(s.home); // 以前自己找过，全都记住了
             if (f.picks != 0) s.pick(s.some(f.picks < 0 ? chests + 1 : f.picks));
@@ -1445,14 +1739,41 @@ public final class FlowTest {
         long max = 20L * 60 * 60 * 6;
         int apart = 0;
         long pausedFor = 0;
-        int stopped = 0;
+        int stopped = 0, calm = 0;
         while (s.now < max) {
             step(s);
             if (s.all() != before) throw new AssertionError("潜影盒数量不对 " + before + " → " + s.all());
             Session.State a = s.mover.session.state(), b = s.bot.session.state();
+            if (f.rich && f.exact && s.early != null) throw new AssertionError(s.early);
+            if (f.rich && f.exact && s.cherry != null) throw new AssertionError(s.cherry);
+            // 进度：还剩几盒、家里还放得下几盒
+            int[] rem = s.mover.session.mover.remaining();
+            int most = s.mover.session.mover.spaceMost(), room = s.mover.session.mover.space();
+            if (rem[0] < -1 || rem[1] != 0 && rem[1] != 1 || rem[0] == -1 && rem[1] == 0) throw new AssertionError("还剩几盒算得不对：" + rem[0] + " " + rem[1]);
+            if (room >= 0 && most != room) throw new AssertionError("箱子都看过了，最多还能放 " + most + " 盒，可是还能放 " + room + " 盒");
+            if (room < 0 && most >= 0 && most > 54 * (s.home.size() + 1)) throw new AssertionError("最多还能放的数太大：" + most);
+            // 按种类放：提前算的「家里放不下」不能乱报。这些场景家里都放得下，差的盒数只能是 0
+            if (f.exact && f.sorts > 0) {
+                int[] q = s.mover.session.mover.shortBySort(null);
+                if (q != null && q[0] > 0 && s.fits) throw new AssertionError("家里明明放得下，却说按种类放还差 " + q[0] + " 盒（多出 " + q[2] + "，都可以放的还能放 " + q[1] + "）");
+                if (q != null) s.sortChecked++;
+            }
+            if (!(f.exact && a == Session.State.RUNNING && rem[1] == 0)) calm = 0;
+            if (f.exact && a == Session.State.RUNNING && rem[1] == 0) {
+                // 还没送到家的：目标箱子里的、身上的、末影箱里的
+                int real = s.src.stream().mapToInt(c -> s.boxes.get(c.a()).boxes()).sum() + s.mover.inv.boxes() + s.ender.boxes();
+                // 一口气点完的时候，自己这边先算好了，服务器还在一格一格处理，所以会暂时差一点，可是不能差出一整趟去
+                if (Math.abs(rem[0] - real) > 62) throw new AssertionError("箱子都开过了，说还剩 " + rem[0] + " 盒，其实还没送到家的有 " + real + " 盒");
+                // 少的那几盒是还在路上的点击，过一会儿就该对上。一分钟还对不上，就是真的数错了
+                calm = rem[0] == real ? 0 : calm + 1;
+                if (calm > 1200) throw new AssertionError("说还剩 " + rem[0] + " 盒，其实还没送到家的有 " + real + " 盒，一分钟了还没对上，各箱 " + s.src.stream().map(c -> s.mover.session.mover.leftIn(c) + "/" + s.boxes.get(c.a()).boxes()).toList());
+            }
             if (a == Session.State.IDLE && b == Session.State.IDLE) {
                 if (s.log.stream().anyMatch(l -> l.contains("共搬"))) {
                     res.done = true;
+                    if (f.kinds > 0 && (f.exact || f.list)) loot(s, f);
+                    if (f.exact && (rem[0] != 0 || rem[1] != 0)) throw new AssertionError("搬完了，却说还剩 " + rem[0] + " 盒" + (rem[1] == 1 ? "（估的）" : ""));
+                    if (f.picks != 0 && f.repick == 0 && f.openFail == 0 && f.crash == 0 && f.ghost == 0) line(s);
                     // 收工以后，盖子要照原样盖回去。收工那一刻珍珠号正好掉线的话就盖不了
                     boolean here = s.bot.online;
                     for (int i = 0; i < 600; i++) step(s);
@@ -1513,6 +1834,41 @@ public final class FlowTest {
         if (!res.done && res.why.isEmpty()) res.why = "超时：" + s.mover.session.doing() + " | " + s.bot.session.doing();
         if (print || !res.done) for (String l : s.log.subList(Math.max(0, s.log.size() - (print ? 400 : 40)), s.log.size())) System.out.println("   " + l);
         return res;
+    }
+
+    /** 搬完以后查战利品：值钱的是不是先搬的、定了种类的箱子里有没有放错、清单和家里的对不对得上。 */
+    static void loot(Server s, Fault f) {
+        if (f.rich && f.exact) for (int i = 1; i < s.taken.size(); i++)
+            if (s.rate0.get(s.taken.get(i)) > s.rate0.get(s.taken.get(i - 1)) + 1e-9)
+                throw new AssertionError("值钱的没有先搬：先搬的箱子平均每盒值 " + s.rate0.get(s.taken.get(i - 1)) + "，后搬的值 " + s.rate0.get(s.taken.get(i)) + "，顺序 " + s.taken.stream().map(s.rate0::get).toList());
+        int[] real = new int[Loot.Kind.values().length];
+        int all = 0;
+        for (Chest c : s.home) {
+            Slots b = s.boxes.get(c.a());
+            Loot.Kind only = s.chamber.kind(c);
+            for (int i = 0; i < b.k.length; i++) {
+                if (b.k[i] != Game.Kind.BOX) continue;
+                Loot.Kind k = Server.kindOf(b.n[i] - 1);
+                real[k.ordinal()]++;
+                all++;
+                if (only != null && k != only) throw new AssertionError("只放" + only.label + "的箱子里放进了" + k.label);
+            }
+        }
+        // 定了种类的箱子没满的话，那一类就不该出现在别的箱子里。点击被退回过的话，会有一两格对不上，不查
+        if (f.exact) for (Chest c : s.home) {
+            Loot.Kind only = s.chamber.kind(c);
+            if (only == null || s.boxes.get(c.a()).free() == 0) continue;
+            for (Chest o : s.home) {
+                if (s.chamber.kind(o) != null) continue;
+                Slots b = s.boxes.get(o.a());
+                for (int i = 0; i < b.k.length; i++) if (b.k[i] == Game.Kind.BOX && Server.kindOf(b.n[i] - 1) == only)
+                    throw new AssertionError("只放" + only.label + "的箱子还有空位，" + only.label + "却放到了别的箱子里");
+            }
+        }
+        s.mover.session.mover.settleLoot();
+        Loot.Tally got = s.mover.session.mover.hauled();
+        if (got.boxes() != all) throw new AssertionError("清单上记了 " + got.boxes() + " 盒，家里其实有 " + all + " 盒");
+        for (Loot.Kind k : Loot.Kind.values()) if (got.boxes(k) != real[k.ordinal()]) throw new AssertionError("清单上" + k.label + "记了 " + got.boxes(k) + " 盒，家里其实有 " + real[k.ordinal()] + " 盒");
     }
 
     /** 模拟你去处理问题：补一颗珍珠、把搬运号带回来、清掉多余珍珠。 */
@@ -1598,12 +1954,17 @@ public final class FlowTest {
 
     /** 珍珠放好到自杀前，不管搬运号正在做什么，机关里出了事就绝不能自杀，两边都要停。 */
     static boolean guarded(String name, boolean far, java.util.function.Consumer<Server> evil) {
+        return guarded(name, far, 28, evil) && (!far || guarded(name + "（远处也看得见）", true, 90, evil));
+    }
+
+    static boolean guarded(String name, boolean far, int see, java.util.function.Consumer<Server> evil) {
         boolean ok = true;
         int tested = 0;
         Map<String, Integer> when = new TreeMap<>();
         for (int seed = 0; seed < 160; seed++) {
             Fault f = new Fault();
             f.far = far;
+            f.see = see;
             Server s = make(new Random(seed), f, 3);
             s.mover.cfg.pearlFirst = s.bot.cfg.pearlFirst = seed % 5 != 4;
             if (far) s.mover.cfg.homeRadius = 64;
@@ -1614,7 +1975,7 @@ public final class FlowTest {
                 step(s);
                 var p = s.mover.session.mover.phase();
                 boolean fresh = s.pulls == 1 && s.deaths == 0 && s.pearls.size() == 1 && s.now - s.born.getOrDefault(s.pearls.get(0), s.now) >= 0 && s.born.containsKey(s.pearls.get(0));
-                if (wait < 0 && fresh) wait = seed * 5;
+                if (wait < 0 && fresh) wait = seed * 2;
                 if (wait >= 0 && !done && wait-- == 0) {
                     done = true;
                     if (s.deaths == 0 && s.mover.session.running() && !s.mover.session.mover.dying()) {
@@ -1722,7 +2083,7 @@ public final class FlowTest {
             for (int i = 0; i < 20 * 900; i++) {
                 step(s);
                 var p = s.mover.session.mover.phase();
-                if (wait < 0 && p == dadou.banyun.flow.MoverFlow.Phase.WATCH && s.pearls.size() == 1) wait = seed * 4;
+                if (wait < 0 && p == dadou.banyun.flow.MoverFlow.Phase.WATCH && s.pearls.size() == 1) wait = seed * 2;
                 if (wait >= 0 && !thrown && wait-- == 0) {
                     if (p == dadou.banyun.flow.MoverFlow.Phase.WATCH || p == dadou.banyun.flow.MoverFlow.Phase.CHECK) s.pearls.add("stranger/9");
                     thrown = true;
@@ -1795,6 +2156,7 @@ public final class FlowTest {
         if (s.now % 80 == 0 && s.mover.alive && s.mover.hp < 20) s.mover.hpSeen = s.mover.hp = Math.min(20, s.mover.hp + 1);
         s.mover.tick();
         s.bot.tick();
+        s.track();
     }
 
     interface Set {
@@ -1807,7 +2169,19 @@ public final class FlowTest {
     public static void main(String[] args) {
         int runs = args.length > 0 ? Integer.parseInt(args[0]) : 60;
         Map<String, Set> cases = new LinkedHashMap<>();
-        cases.put("一切正常，直连", f -> { });
+        cases.put("一切正常，直连", f -> f.exact = true);
+        cases.put("盒子里有东西，记清单", f -> { f.exact = true; f.kinds = 5; });
+        cases.put("值钱的先搬", f -> { f.exact = true; f.kinds = 5; f.rich = true; });
+        cases.put("按种类放箱子", f -> { f.exact = true; f.kinds = 4; f.picks = 99; f.sorts = 2; });
+        cases.put("值钱的先搬，又按种类放", f -> { f.exact = true; f.kinds = 7; f.rich = true; f.picks = 99; f.sorts = 3; });
+        cases.put("按种类放，那一类的箱子放满了", f -> { f.exact = true; f.kinds = 2; f.picks = 99; f.sorts = 2; });
+        cases.put("清点，点击常被退回还老掉线", f -> { f.kinds = 5; f.rich = true; f.picks = 99; f.sorts = 2; f.clickReject = 0.08; f.ghost = 0.4; f.crash = 0.0002; });
+        cases.put("清点时有个箱子永远打不开", f -> { f.kinds = 5; f.rich = true; f.badChest = true; });
+        cases.put("点击常被退回，清单还对得上", f -> { f.kinds = 5; f.picks = 99; f.sorts = 2; f.clickReject = 0.08; f.list = true; });
+        cases.put("点击被退回且客户端不知道，清单还对得上", f -> { f.kinds = 5; f.picks = 99; f.sorts = 2; f.clickReject = 0.06; f.ghost = 0.5; f.list = true; });
+        cases.put("路上常堵、箱子常打不开，清单还对得上", f -> { f.kinds = 5; f.rich = true; f.picks = 99; f.sorts = 2; f.stall = 0.004; f.openFail = 0.15; f.list = true; });
+        cases.put("点了不回话，清单还对得上", f -> { f.kinds = 4; f.picks = 99; f.sorts = 1; f.mute = true; f.stall = 0.002; f.list = true; });
+        cases.put("清点，你随手暂停和停止", f -> { f.kinds = 5; f.rich = true; f.picks = 99; f.sorts = 2; f.fiddle = 0.0008; });
         cases.put("只有私信，不丢", f -> f.localUp = false);
         cases.put("只有私信，丢三成", f -> { f.localUp = false; f.dmDrop = 0.3; });
         cases.put("只有私信，丢六成", f -> { f.localUp = false; f.dmDrop = 0.6; });
@@ -1842,7 +2216,12 @@ public final class FlowTest {
         cases.put("随手停+只有私信丢三成", f -> { f.fiddle = 0.0005; f.localUp = false; f.dmDrop = 0.3; });
         cases.put("有人老去动盖子", f -> f.lid = 0.002);
         cases.put("服务器老卡顿", f -> f.lag = true);
+        cases.put("路上常常堵一下", f -> f.stall = 0.004);
+        cases.put("服务器点了不回话", f -> f.mute = true);
+        cases.put("点了不回话，路上还常常堵", f -> { f.mute = true; f.stall = 0.002; });
         cases.put("存放箱子离得很远", f -> f.far = true);
+        cases.put("箱子很远，走回来还要过几秒才看得见珍珠", f -> { f.far = true; f.late = 95; });
+        cases.put("箱子很远，但是一直看得见珍珠", f -> { f.far = true; f.see = 90; });
         cases.put("全部故障一起来", f -> { f.cut = 0.3; f.dmDrop = 0.3; f.clickReject = 0.08; f.ghost = 0.2; f.openFail = 0.08; f.throwFail = 0.1; f.killDrop = 0.2; f.junk = true; f.gear = true; f.crash = 0.0001; f.lag = true; f.fiddle = 0.0001; });
         boolean bad = false;
         int all = 0, trips = 0;

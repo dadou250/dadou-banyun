@@ -36,6 +36,7 @@ public final class DangerTest {
         long ticks;
         /** 放满了停下来的；停之前跑完过至少一趟的，和这里面提前说过的；说过、结果还是全放下了的。 */
         int full, could, told, wrong;
+        int spawned, bites, swatted;
         int trips, moved, total, lost, stolen, wasted, strays, slain, slainHome, longest, crashes, phones, behind;
     }
 
@@ -63,6 +64,8 @@ public final class DangerTest {
             c.useEnder = r.nextInt(4) != 0;
             c.stayAtEnd = r.nextBoolean();
             c.recheck = r.nextInt(4) != 0;
+            c.swat = r.nextInt(4) != 0;
+            c.inOrder = r.nextInt(4) != 0;
         }
         Out o = new Out();
         o.total = s.all();
@@ -141,6 +144,9 @@ public final class DangerTest {
         o.lost = s.lost;
         o.stolen = s.stolen;
         o.wasted = s.wasted;
+        o.spawned = s.spawned;
+        o.bites = s.bites;
+        o.swatted = s.swatted;
         o.strays = s.strays;
         o.slain = s.slain;
         o.slainHome = s.slainHome;
@@ -218,6 +224,10 @@ public final class DangerTest {
         cases.put("13 箱子会被炸，盒子掉一地", (f, r) -> f.blast = 0.0003);
         cases.put("15 老被怪打", (f, r) -> f.mob = 0.001);
         cases.put("15 苦力怕", (f, r) -> f.creeper = 0.0003);
+        cases.put("末影螨，和真的一样多", (f, r) -> f.mite = 0.05);
+        cases.put("末影螨特别多", (f, r) -> f.mite = 0.5);
+        cases.put("末影螨特别多，一半打不着", (f, r) -> { f.mite = 0.5; f.shy = 0.5; });
+        cases.put("末影螨、怪、退回、打不开", (f, r) -> { f.mite = 0.3; f.mob = 0.0004; f.clickReject = 0.05; f.ghost = 0.3; f.openFail = 0.1; f.lag = true; });
         cases.put("16 会突然死掉", (f, r) -> f.burst = 0.0002);
         cases.put("17 会被方块围住", (f, r) -> f.cage = 0.0002);
         cases.put("21 珍珠很少", (f, r) -> f.fewPearls = true);
@@ -233,6 +243,8 @@ public final class DangerTest {
         cases.put("全部一起来，设置也乱改", (f, r) -> {
             cases.get("全部一起来").set(f, r);
             f.odd = true;
+            f.mite = r.nextInt(3) * 0.2;
+            f.shy = r.nextInt(2) * 0.3;
             f.bedBreak = 0.0001; f.spare = r.nextInt(3); f.anchor = r.nextInt(3) == 0; f.charge = 1 + r.nextInt(4); f.glow = r.nextInt(2) * 30;
         });
         boolean bad = (only.isEmpty() || only.equals("limbo")) && limbo(Math.max(520, runs * 4)) > 0;
@@ -267,6 +279,9 @@ public final class DangerTest {
                 all.lost += o.lost;
                 all.stolen += o.stolen;
                 all.wasted += o.wasted;
+                all.spawned += o.spawned;
+                all.bites += o.bites;
+                all.swatted += o.swatted;
                 all.strays += o.strays;
                 all.slain += o.slain;
                 all.slainHome += o.slainHome;
@@ -287,6 +302,7 @@ public final class DangerTest {
                 all.slain > 0 ? "，死 " + all.slain + " 次" + (all.slainHome > 0 ? "（家里 " + all.slainHome + "）" : "") : "", all.wasted > 0 ? "，白拉 " + all.wasted + " 次" : "",
                 all.strays > 0 ? "，复活到别处 " + all.strays + " 次" : "", (all.lost > 0 ? "，烂在地上 " + all.lost + " 盒" : "") + (all.behind > 0 ? "，收工时地上还有 " + all.behind + " 盒" : ""), all.stolen > 0 ? "，被拿走 " + all.stolen + " 盒" : "",
                 all.crashes > 0 ? "，掉线 " + all.crashes + " 次" : "", all.longest > 0 ? "，被打以后最久 " + all.longest / 20.0 + " 秒才走" : "", all.phones);
+            if (all.spawned > 0) System.out.println("      末影螨冒出来 " + all.spawned + " 只，打死 " + all.swatted + " 只，被咬 " + all.bites + " 口");
             why.forEach((k, v) -> System.out.println("      停 " + v + " 次：" + k));
             if (all.full > 0) System.out.println("      放满了停下来 " + all.full + " 次，其中跑完过一趟以上的 " + all.could + " 次，提前说过的 " + all.told + " 次；说过快满了、结果全放下了的 " + all.wrong + " 次");
         }

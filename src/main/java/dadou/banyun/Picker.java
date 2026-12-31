@@ -2,6 +2,7 @@ package dadou.banyun;
 
 import dadou.banyun.core.Chamber;
 import dadou.banyun.core.Chest;
+import dadou.banyun.core.Loot;
 import dadou.banyun.core.PearlSim;
 import dadou.banyun.core.Pos;
 import dadou.banyun.core.ThrowPlanner;
@@ -43,7 +44,7 @@ public final class Picker {
         OFF("没在选", ""),
         CHAMBER("选择珍珠点", "右键珍珠点的牌子，然后别走开，等它检测两秒"),
         SOURCES("选要搬的箱子", "右键要搬的大箱子，站着不动也行，32 格内看得见的都能选。按住右键扫过去，可以连着选一片。再点一次是取消"),
-        OUTPUTS("选放货的箱子", "右键用来放货的大箱子，站着不动也行，32 格内看得见的都能选。按住右键扫过去，可以连着选一片。再点一次是取消");
+        OUTPUTS("选放货的箱子", "右键用来放货的大箱子，32 格内看得见的都能选。先选的先放满，箱子上写着是第几个。按住右键扫过去，可以连着选一片。再点一次是取消");
 
         public final String label;
         public final String how;
@@ -402,7 +403,15 @@ public final class Picker {
         List<Chest> l = list();
         if (adding == null) adding = !l.contains(c);
         if (!swept.add(c)) return;
-        if (adding ? !l.contains(c) && l.add(c) : l.remove(c)) changed++;
+        if (adding ? !l.contains(c) && l.add(c) : l.remove(c)) {
+            changed++;
+            // 按种类放：新选上的放货箱子，记上现在定的那一类；取消的把它那一条去掉
+            Chamber ch = mode == Mode.OUTPUTS ? owner.account().chamber : null;
+            if (ch != null) {
+                ch.sorts.removeIf(s -> c.equals(s.chest));
+                if (adding) ch.kind(c, brush);
+            }
+        }
     }
 
     /** 这个不能选的原因，能选返回 null。 */
@@ -426,13 +435,32 @@ public final class Picker {
         if (changed > 0) {
             owner.save();
             int n = count();
-            ui.info((adding ? "选上 " : "取消 ") + changed + " 个，现在一共 " + n + (mode == Mode.OUTPUTS ? " 个放货的箱子" + (n > 0 ? "，最多放 " + n * EACH + " 盒" : "") : " 个要搬的箱子"));
+            ui.info((adding ? "选上 " : "取消 ") + changed + " 个" + (adding && mode == Mode.OUTPUTS && brush != null ? "（只放" + brush.label + "）" : "") + "，现在一共 " + n
+                + (mode == Mode.OUTPUTS ? " 个放货的箱子" + (n > 0 ? "，最多放 " + n * EACH + " 盒" : "") : " 个要搬的箱子"));
         }
         adding = null;
         swept.clear();
         changed = 0;
         told = false;
         aim = null;
+    }
+
+    /** 按种类放：接下来选上的放货箱子只放哪一类。null 是什么都可以放。 */
+    public Loot.Kind brush;
+
+    /** 选放货的箱子时，顶上多出来的那一句：现在选上的只放哪一类。没定种类就不说。 */
+    public String brushed() {
+        return mode == Mode.OUTPUTS && brush != null ? BRUSH + brush.label + BRUSH_HOW : "";
+    }
+
+    public static final String BRUSH = "现在选上的箱子只放：", BRUSH_HOW = "。想换一类，回面板的「准备」页改";
+
+    /** 换到下一类（step 是 1）或者上一类（-1）。转一圈回到「什么都可以放」。 */
+    public void turn(int step) {
+        Loot.Kind[] all = Loot.Kind.values();
+        int at = brush == null ? 0 : brush.ordinal() + 1, n = all.length + 1;
+        at = ((at + step) % n + n) % n;
+        brush = at == 0 ? null : all[at - 1];
     }
 
     /** 把附近的大箱子一次全选上。返回新加了几个。 */
@@ -447,13 +475,12 @@ public final class Picker {
         return n;
     }
 
-    /** 把附近的大箱子一次全选成放货的箱子。离珍珠点太远的不要。返回新加了几个。 */
-    public static int addAll(Chamber c, List<Chest> found) {
-        int n = 0;
-        for (Chest x : found) if (near(c, x) && !c.outputs.contains(x)) {
-            c.outputs.add(x);
-            n++;
-        }
-        return n;
+    /** 把附近的大箱子一次全选成放货的箱子。离珍珠点太远的不要。已经选了的不动，新的接在后面，一摞挨着一摞。返回新加了几个。 */
+    public static int addAll(Chamber c, List<Chest> found, double x, double y, double z) {
+        List<Chest> fresh = new ArrayList<>(found);
+        fresh.removeIf(q -> !near(c, q) || c.outputs.contains(q));
+        Chest last = c.outputs.isEmpty() ? null : c.outputs.get(c.outputs.size() - 1);
+        c.outputs.addAll(last == null ? Chest.tidy(fresh, x, y, z) : Chest.tidy(fresh, last.midX(), last.a().y(), last.midZ()));
+        return fresh.size();
     }
 }

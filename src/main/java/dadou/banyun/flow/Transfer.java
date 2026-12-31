@@ -5,7 +5,8 @@ import dadou.banyun.flow.Game.Kind;
 import java.util.function.ToIntFunction;
 
 /**
- * 在一个已经打开的容器里搬东西，每次 shift 点一格。
+ * 在一个已经打开的容器里搬东西，shift 点一格走一格。
+ * 平时一口气点完，点多少只看 {@link Quota}；对数时发现点了没搬动过的箱子，一格一格慢慢来。
  *
  * 点一下，客户端先自己猜结果，过一会儿服务器才处理到。服务器每处理完一下，就把那一刻整箱的样子发回来，
  * 后面几下它还没处理到，于是刚搬走的几格又变回原样，看起来像没点成。这时再去点同一格就是白点，速度会掉一半。
@@ -19,8 +20,8 @@ import java.util.function.ToIntFunction;
 public final class Transfer {
     public enum State {RUNNING, DONE, STUCK, CLOSED}
 
-    /** 点过一格以后，至少等这么多刻看结果。比来回一趟要久得多，网络抖一下也不会误会。 */
-    private static final int WAIT = 30;
+    /** 点过一格以后，至少等这么多刻看结果。比来回一趟要久得多，网络抖一下也不会误会。一口气点几十下的话，回话也是一大串，要等得更久。 */
+    private static final int WAIT = 30, RUSH_WAIT = 60;
     /** 连着这么多下真的没点成，而且这么久没有一下成功，就算卡住，由外面关掉重开。 */
     private static final int FAILS = 4, STUCK_AFTER = 100;
 
@@ -49,7 +50,7 @@ public final class Transfer {
         this.plan = plan;
         this.cfg = cfg;
         this.quick = quick;
-        this.cool = 1;
+        this.cool = quick && cfg.rush() ? 0 : 1;
         int n = box.size() + 36;
         when = new int[n];
         what = new Kind[n];
@@ -65,29 +66,38 @@ public final class Transfer {
             cool--;
             return State.RUNNING;
         }
-        ahead.look();
-        int slot = plan.applyAsInt(ahead);
-        if (slot < 0) {
-            // 一格都不用点：刚打开时服务器整页发来的内容就是准的，不用再等
-            if (!touched) sure = true;
-            if (quick || !touched) return State.DONE;
-            // 该点的都点过了。画面还没跟上的话，继续等
-            quiet = plan.applyAsInt(box) < 0 ? quiet + 1 : 0;
-            sure = quiet >= cfg.calm();
-            return sure ? State.DONE : State.RUNNING;
-        }
-        quiet = 0;
-        cool = cfg.click + Math.min(fails, 5) * 6;
-        when[slot] = ticks;
-        what[slot] = box.at(slot);
-        box.shift(slot);
-        touched = true;
-        if (quick) {
-            // 刚才是最后一下的话，歇一刻就收工，不用等满点击间隔
+        boolean rush = quick && cfg.rush();
+        for (int n = 0; n < 90; n++) {
             ahead.look();
-            if (plan.applyAsInt(ahead) < 0) cool = 1;
+            int slot = plan.applyAsInt(ahead);
+            if (slot < 0) return over();
+            if (box.quota() <= 0) return State.RUNNING; // 点得够多了，等前面的过期
+            quiet = 0;
+            when[slot] = ticks;
+            what[slot] = box.at(slot);
+            box.shift(slot);
+            touched = true;
+            if (rush && fails == 0) continue;
+            cool = cfg.click + Math.min(fails, 5) * 6;
+            if (quick) {
+                // 刚才是最后一下的话，歇一刻就收工，不用等满点击间隔
+                ahead.look();
+                if (plan.applyAsInt(ahead) < 0) cool = 1;
+            }
+            break;
         }
         return State.RUNNING;
+    }
+
+    /** 没有要点的了，能不能收工。 */
+    private State over() {
+        // 一格都不用点：刚打开时服务器整页发来的内容就是准的，不用再等
+        if (!touched) sure = true;
+        if (quick || !touched) return State.DONE;
+        // 该点的都点过了。画面还没跟上的话，继续等
+        quiet = plan.applyAsInt(box) < 0 ? quiet + 1 : 0;
+        sure = quiet >= cfg.calm();
+        return sure ? State.DONE : State.RUNNING;
     }
 
     /** 搬完以后的样子。快的那种收法，就是按「点过的都成功了」算出来的。 */
@@ -105,9 +115,14 @@ public final class Transfer {
         return touched;
     }
 
+    /** 是不是一口气点完、不等回话就走的。 */
+    public boolean rushed() {
+        return touched && quick && cfg.rush();
+    }
+
     /** 点过够久的格子，看看东西到底走了没有。 */
     private void settle() {
-        int wait = Math.max(WAIT, cfg.lag * 2 + 10);
+        int wait = Math.max(quick && cfg.rush() ? RUSH_WAIT : WAIT, cfg.lag * 2 + 10);
         for (int i = 0; i < when.length; i++) {
             if (when[i] == 0 || ticks - when[i] < wait) continue;
             when[i] = 0;

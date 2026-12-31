@@ -33,6 +33,17 @@ public final class Chamber {
     public String pearlAt = "";
     /** 可选：珍珠号指定的存放箱子。空着就自动找。 */
     public List<Chest> outputs = new ArrayList<>();
+    /** 一个放货的箱子只放哪一类。 */
+    public static final class Sort {
+        public Chest chest;
+        /** {@link Loot.Kind} 的那个字母。 */
+        public String kind = "";
+    }
+
+    /** 按种类放：哪几个放货的箱子定了只放哪一类。没在这里面的箱子什么都可以放。 */
+    public List<Sort> sorts = new ArrayList<>();
+    /** 上面那些里，搬运号说已经放满了的。换一个号来搬、游戏重开以后，不用再把满的挨个打开看。 */
+    public List<Chest> full = new ArrayList<>();
 
     /**
      * 某一时刻看到的机关状态。
@@ -53,6 +64,49 @@ public final class Chamber {
         trusted.add(uuid);
         while (trusted.size() > 20) trusted.remove(0);
         return true;
+    }
+
+    /** 放货箱子这一串的记号。两边对得上，才说明说的是同一串。 */
+    public static int mark(List<Chest> l) {
+        int h = l.size();
+        for (Chest x : l) for (Pos p : new Pos[]{x.a(), x.b()}) h = ((h * 31 + p.x()) * 31 + p.y()) * 31 + p.z();
+        return h;
+    }
+
+    /** 搬运号报来哪些放满了：照 {@link #outputs} 的顺序，1 是满了。和现在选的对不上就不理。有变化返回 true。 */
+    public boolean fill(int mark, String marks) {
+        if (marks.length() != outputs.size() || mark != mark(outputs)) return false;
+        List<Chest> l = new ArrayList<>();
+        for (int i = 0; i < marks.length(); i++) if (marks.charAt(i) == '1') l.add(outputs.get(i));
+        if (l.equals(full)) return false;
+        full = l;
+        return true;
+    }
+
+    /** 这个放货的箱子只放哪一类。都可以放、不是放货的箱子，是 null。 */
+    public Loot.Kind kind(Chest x) {
+        if (!outputs.contains(x)) return null;
+        for (Sort s : sorts) if (x.equals(s.chest)) return s.kind == null || s.kind.length() != 1 ? null : Loot.Kind.of(s.kind.charAt(0));
+        return null;
+    }
+
+    /** 给一个放货的箱子定种类，null 是都可以放。有变化返回 true。 */
+    public boolean kind(Chest x, Loot.Kind k) {
+        if (!outputs.contains(x) || kind(x) == k) return false;
+        sorts.removeIf(s -> x.equals(s.chest));
+        if (k != null) {
+            Sort s = new Sort();
+            s.chest = x;
+            s.kind = String.valueOf(k.code);
+            sorts.add(s);
+        }
+        return true;
+    }
+
+    /** 有没有哪个箱子定了种类。 */
+    public boolean sorted() {
+        for (Chest x : outputs) if (kind(x) != null) return true;
+        return false;
     }
 
     public String title() {

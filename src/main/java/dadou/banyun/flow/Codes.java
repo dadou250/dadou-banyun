@@ -35,6 +35,7 @@ public final class Codes {
             case "HELD" -> "珍珠号那边停着，等你去看一眼、点继续";
             case "ROLE" -> "对方账号的模式没选对：一个要选「触发珍珠账号」，另一个选「搬运物资账号」";
             case "LONG" -> "看另一个号聊天栏里的提示";
+            case "QUIT" -> "要退出游戏了";
             case "CHEST", "MOVER" -> "搬运号遇到问题，看搬运号那边的提示";
             case "BOT" -> "珍珠号遇到问题，看珍珠号那边的提示";
             default -> code;

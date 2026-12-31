@@ -1,5 +1,6 @@
 package dadou.banyun.ui;
 
+import dadou.banyun.core.Veil;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FontDescription;
@@ -282,14 +283,16 @@ public final class Ink {
 
     /** 一段文字有多宽，屏幕像素。 */
     public static int width(Face f, String s) {
-        return (int) Math.ceil(wide(f, s));
+        return (int) Math.ceil(wide(f, Veil.mask(s)));
     }
 
     private static String key(Face f, String s) {
         return (f.font == Font.PX ? -f.px : f.px) + ":" + s;
     }
 
-    public static List<Line> wrap(Face f, String s, int width) {
+    public static List<Line> wrap(Face f, String raw, int width) {
+        // 录制的时候，坐标在这里就盖掉了：先盖再量、再换行，排出来才不会乱
+        String s = Veil.mask(raw);
         return wrapped.computeIfAbsent(width + ":" + key(f, s), k -> {
             List<Line> l = new ArrayList<>();
             for (String t : Text.wrap(s, width, q -> width(f, q))) l.add(new Line(f, t));
@@ -506,7 +509,8 @@ public final class Ink {
         }
     }
 
-    static void text(GuiGraphicsExtractor g, Face f, String s, int x, int y, int color) {
+    static void text(GuiGraphicsExtractor g, Face f, String raw, int x, int y, int color) {
+        String s = Veil.mask(raw);
         text(g, single.computeIfAbsent(key(f, s), k -> new Line(f, s)), x, y, color);
     }
 }

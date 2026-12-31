@@ -21,8 +21,12 @@ public final class Bar {
     private Bar() {
     }
 
-    /** @param place 1 左上，2 中间，3 右上 */
-    public static void draw(GuiGraphicsExtractor g, Info i, int place) {
+    /**
+     * @param place 1 左上，2 中间，3 右上
+     * @param top   从多高开始画，0 是贴着最上面
+     * @return 画到了多高，下一条可以接着往下排
+     */
+    public static int draw(GuiGraphicsExtractor g, Info i, int place, int top) {
         Brush b = new Brush(g, i.look, -1, -1);
         Size z = b.z;
         int pad = z.em(0.6), mark = z.em(1.1), most = Math.min(z.em(40), z.wide - z.em(3)) - pad * 2 - mark;
@@ -40,7 +44,7 @@ public final class Bar {
             }
         w += pad * 2 + mark;
         h += z.em(0.4);
-        int edge = z.em(0.4), x = place == 1 ? edge : place == 3 ? z.wide - w - edge : (z.wide - w) / 2, y = edge, s = z.em(0.6);
+        int edge = z.em(0.4), x = place == 1 ? edge : place == 3 ? z.wide - w - edge : (z.wide - w) / 2, y = top + edge, s = z.em(0.6);
         b.box(x, y, w, h, z.cut * 2, i.alert ? 0xD04A1C1C : Look.mix(i.look.ground, i.look.ground & 0xFFFFFF, 0.24));
         int tx = x + pad + mark, ty = y + z.em(0.2);
         b.fill(x + pad, ty + (z.line() - s) / 2, s, s, i.color);
@@ -57,5 +61,6 @@ public final class Bar {
                 ty += z.smallLine();
             }
         b.done();
+        return y + h;
     }
 }

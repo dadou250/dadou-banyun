@@ -36,6 +36,10 @@ public final class Account {
     /** 搬到一半，还没搬完；到现在搬了几盒、跑了几趟。游戏崩了，重开以后能接着数。 */
     public boolean unfinished;
     public int moved, trips;
+    /** 这个号从装上插件到现在，一共搬过几盒、跑过几趟、花了多少秒。只增不减。 */
+    public long allMoved, allTrips, allSeconds;
+    /** 搬到一半的时候，已经确定搬空了的箱子。 */
+    public List<Chest> emptied = new ArrayList<>();
     /** 除了另一个号，还听谁的私信口令。 */
     public List<String> friends = new ArrayList<>();
 
@@ -63,9 +67,13 @@ public final class Account {
         if (sourceDim == null) sourceDim = "";
         if (sources == null) sources = new ArrayList<>();
         if (home == null) home = new ArrayList<>();
+        if (emptied == null) emptied = new ArrayList<>();
         if (friends == null) friends = new ArrayList<>();
         if (link == null) link = Link.Mode.LOCAL_ONLY;
         if (port < 1024 || port > 65535) port = PORT;
+        allMoved = Math.max(0, allMoved);
+        allTrips = Math.max(0, allTrips);
+        allSeconds = Math.max(0, allSeconds);
         if (cfg == null) cfg = new Cfg();
         // 1.0.5 起会自己看区块出来没有，不用再死等一秒半。你自己改过这个数的话就不动它
         if (v < 2 && cfg.settle == 30) cfg.settle = 10;
@@ -75,6 +83,7 @@ public final class Account {
         cfg.clamp();
         sources.removeIf(c -> c == null || c.a() == null || c.b() == null);
         home.removeIf(c -> c == null || c.a() == null || c.b() == null);
+        emptied.removeIf(c -> c == null || c.a() == null || c.b() == null);
         chamber = good(chamber);
         return this;
     }
@@ -88,6 +97,12 @@ public final class Account {
         if (c.outputs == null) c.outputs = new ArrayList<>();
         if (c.pearlAt == null) c.pearlAt = "";
         c.outputs.removeIf(x -> x == null || x.a() == null || x.b() == null);
+        if (c.full == null) c.full = new ArrayList<>();
+        c.full.retainAll(c.outputs);
+        if (c.sorts == null) c.sorts = new ArrayList<>();
+        // 箱子已经不在放货的那一串里了、种类认不出来的，都去掉
+        c.sorts.removeIf(x -> x == null || x.chest == null || x.chest.a() == null || x.chest.b() == null || !c.outputs.contains(x.chest) || x.kind == null || x.kind.length() != 1
+            || dadou.banyun.core.Loot.Kind.of(x.kind.charAt(0)) == null);
         return c;
     }
 }

@@ -2,12 +2,14 @@ package dadou.banyun.mc;
 
 import dadou.banyun.core.Chamber;
 import dadou.banyun.core.Chest;
+import dadou.banyun.core.Loot;
 import dadou.banyun.core.Clock;
 import dadou.banyun.core.PearlSim;
 import dadou.banyun.core.Pos;
 import dadou.banyun.core.ThrowPlanner;
 import dadou.banyun.core.Work;
 import dadou.banyun.flow.Game;
+import dadou.banyun.flow.Quota;
 import dadou.banyun.flow.Ui;
 import meteordevelopment.meteorclient.pathing.BaritoneUtils;
 import meteordevelopment.meteorclient.utils.Utils;
@@ -15,23 +17,30 @@ import meteordevelopment.meteorclient.utils.world.TickRate;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket;
 import net.minecraft.network.protocol.game.ServerboundPunchPacket;
 import net.minecraft.network.protocol.game.ServerboundUseItemOnPacket;
 import net.minecraft.network.protocol.game.ServerboundUseItemPacket;
+import net.minecraft.world.Difficulty;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.monster.Endermite;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownEnderpearl;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ItemStackTemplate;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.ItemContainerContents;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.EnderChestBlock;
 import net.minecraft.world.level.block.RespawnAnchorBlock;
@@ -46,6 +55,7 @@ import net.minecraft.world.level.block.entity.SignBlockEntity;
 import net.minecraft.world.level.block.entity.SignTextSlot;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.ChestType;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -53,24 +63,29 @@ import net.minecraft.world.phys.Vec3;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.Future;
 import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 import static meteordevelopment.meteorclient.MeteorClient.mc;
 
 /** 把流程要的每个动作，变成真的走路、看、点、扔。 */
 public final class McGame implements Game {
-    /** 看机关里的珍珠最远能信多远。再远服务器可能不发实体。 */
+    /** 这么远以内，看不见珍珠就是真的没有。再远服务器可能不发实体：看见了算数，看不见不代表没有。 */
     private static final double SEE = 28;
 
     private final Ui ui;
     /** 另一个号的名字。珍珠号用它认出“这颗珍珠是搬运号扔的”。 */
     private final Supplier<String> partner;
+    /** 这个名字是不是自己人：另一个号、这台电脑上的别的号、设置里写着的朋友。 */
+    private final Predicate<String> mine;
     private final Runnable trustedChanged;
     private final Body body = new Body();
     private Walk walk;
@@ -88,9 +103,10 @@ public final class McGame implements Game {
     private boolean clicking;
     private Hand hand;
 
-    public McGame(Ui ui, Supplier<String> partner, Runnable trustedChanged) {
+    public McGame(Ui ui, Supplier<String> partner, Predicate<String> mine, Runnable trustedChanged) {
         this.ui = ui;
         this.partner = partner;
+        this.mine = mine;
         this.trustedChanged = trustedChanged;
     }
 
@@ -98,7 +114,87 @@ public final class McGame implements Game {
 
     /** 服务器把某个容器的整页内容发过来了。 */
     public void synced(int containerId) {
-        if (containerId != 0) synced = containerId; // 0 是自己的背包
+        quota.answered(containerId, now());
+        if (containerId == 0) return; // 0 是自己的背包
+        synced = containerId;
+        if (hand != null && hand.menu.containerId == containerId) hand.answers++;
+    }
+
+    /** 点格子的额度。你自己点的、别的功能点的也算在里面，因为服务器不管是谁点的。 */
+    private final Quota quota = new Quota();
+    /** 一小段时间里最多点几下。 */
+    public int most = Quota.FULL;
+    /** 这一刻里，点格子已经用了多久。 */
+    private long spent;
+    /** 一刻里最多花这么久点格子，剩下的下一刻接着点，画面不会顿。 */
+    private static final long SPEND = 14_000_000;
+
+    // ---- 不认识的人
+
+    /** 连着看见他多少刻了；上一次看是什么时候。中间隔了一阵没看，就从头数。 */
+    private int eyed;
+    private long eyedAt;
+
+    /** 你最近一次碰键盘或者鼠标是什么时候。 */
+    private long used = now() - 3_600_000;
+
+    public void used() {
+        used = now();
+    }
+
+    @Override
+    public boolean attended() {
+        return now() - used < 120_000;
+    }
+
+    /** 看得见的、不认识的人。要连着看见一秒才算：换世界的时候，玩家列表和人不是同时到的。 */
+    @Override
+    public String stranger() {
+        Player who = null;
+        if (mc.player != null && mc.level != null && mc.getConnection() != null)
+            for (Player p : mc.level.players()) {
+                // 不在玩家列表里的不是真人：别的功能造出来的假人，或者服务器放的
+                if (p == mc.player || mc.getConnection().getPlayerInfo(p.getUUID()) == null || Peril.ours(p, mine)) continue;
+                if (who == null || p.distanceToSqr(mc.player) < who.distanceToSqr(mc.player)) who = p;
+            }
+        eyed = who == null ? 0 : now() - eyedAt > 1000 ? 1 : eyed + 1;
+        eyedAt = now();
+        if (eyed < 20) return null;
+        String n = who.getGameProfile().name();
+        if (eyed == 20) ui.note("看到不认识的人 " + n + "，离我 " + Math.round(who.distanceTo(mc.player)) + " 格");
+        return n;
+    }
+
+    // ---- 点格子
+
+    /** 真的往服务器发了一下点击。 */
+    public void clicked(int containerId) {
+        quota.used(containerId, now());
+    }
+
+    /** 最近这么多毫秒里点了几下。 */
+    public int clicks(long span) {
+        return quota.within(now(), span);
+    }
+
+    /** 点格子最慢的一刻用了多久，写进日志用。 */
+    private long slowest;
+
+    @Override
+    public String pulse() {
+        String s = quota.report(), t = s.isEmpty() ? "" : s + "，点格子一刻最多用 " + Math.round(slowest / 1e6) + " 毫秒";
+        slowest = 0;
+        return t;
+    }
+
+    private static long now() {
+        return System.nanoTime() / 1_000_000;
+    }
+
+    /** 重新进了服，之前的都不算了。 */
+    public void fresh() {
+        clock.reset();
+        quota.reset();
     }
 
     /** 要不要拦下这个界面。只拦我们自己开的容器，以及关掉它时顺带关掉你面板的那一下。 */
@@ -114,6 +210,7 @@ public final class McGame implements Game {
 
     /** 每刻一次，不管有没有在运行。 */
     public void tick() {
+        spent = 0;
         feel();
         if (late <= 0) return;
         late--;
@@ -238,6 +335,42 @@ public final class McGame implements Game {
         return new Bag(n[Kind.BOX.ordinal()], n[Kind.EMPTY.ordinal()], n[Kind.OTHER.ordinal()], n[Kind.PEARL.ordinal()], gear, mc.player.containerMenu.getCarried().isEmpty());
     }
 
+    /** 一个潜影盒里装着什么。不是潜影盒、空的、看不到，都返回空的。 */
+    static List<Loot.Stack> contents(ItemStack box) {
+        ItemContainerContents c = kind(box) == Kind.BOX ? box.get(DataComponents.CONTAINER) : null;
+        if (c == null) return List.of();
+        List<Loot.Stack> l = new ArrayList<>();
+        // 只看是什么、有几个，不把里面的东西一个个造出来
+        for (ItemStackTemplate i : c.nonEmptyItems()) l.add(new Loot.Stack(BuiltInRegistries.ITEM.getKey(i.item().value()).getPath(), i.count(), i.item().value() instanceof BlockItem));
+        return l;
+    }
+
+    @Override
+    public String itemName(String id) {
+        try {
+            return new ItemStack(BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.withDefaultNamespace(id))).getHoverName().getString();
+        } catch (RuntimeException e) {
+            return id;
+        }
+    }
+
+    @Override
+    public boolean bagBoxAt(int slot) {
+        if (mc.player == null || slot < 0 || slot >= 36) return false;
+        return kind(mc.player.getInventory().getItem(slot < 27 ? slot + 9 : slot - 27)) == Kind.BOX;
+    }
+
+    @Override
+    public List<List<Loot.Stack>> bagBoxes() {
+        List<List<Loot.Stack>> l = new ArrayList<>();
+        if (mc.player == null) return l;
+        for (int i = 0; i < 36; i++) {
+            ItemStack s = mc.player.getInventory().getItem(i);
+            if (kind(s) == Kind.BOX) l.add(contents(s));
+        }
+        return l;
+    }
+
     private static final EquipmentSlot[] GEAR = {EquipmentSlot.OFFHAND, EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
     /** 上面五个位置在背包界面里的格子编号，顺序一致。 */
     private static final int[] GEAR_SLOTS = {45, 5, 6, 7, 8};
@@ -298,8 +431,11 @@ public final class McGame implements Game {
         return walk;
     }
 
-    private static void click(AbstractContainerMenu m, int slot, int button, ContainerInput how) {
+    private void click(AbstractContainerMenu m, int slot, int button, ContainerInput how) {
+        long since = System.nanoTime();
         mc.gameMode.handleContainerInput(m.containerId, slot, button, how, mc.player);
+        spent += System.nanoTime() - since;
+        slowest = Math.max(slowest, spent);
     }
 
     private void closeMenu() {
@@ -330,6 +466,7 @@ public final class McGame implements Game {
 
     private final class Hand implements Box {
         private final AbstractContainerMenu menu;
+        private int answers;
 
         Hand(AbstractContainerMenu menu) {
             this.menu = menu;
@@ -356,6 +493,11 @@ public final class McGame implements Game {
         }
 
         @Override
+        public List<Loot.Stack> inside(int slot) {
+            return contents(menu.getSlot(slot).getItem());
+        }
+
+        @Override
         public void shift(int slot) {
             click(menu, slot, 0, ContainerInput.QUICK_MOVE);
         }
@@ -373,6 +515,16 @@ public final class McGame implements Game {
         @Override
         public boolean handEmpty() {
             return menu.getCarried().isEmpty();
+        }
+
+        @Override
+        public int quota() {
+            return spent > SPEND ? 0 : quota.free(now(), most);
+        }
+
+        @Override
+        public int answers() {
+            return answers;
         }
 
         @Override
@@ -588,6 +740,9 @@ public final class McGame implements Game {
 
     // ------------------------------------------------------------------ 开容器
 
+    /** 开一个容器超过这么多刻，就把时间花在哪写进日志。 */
+    private static final int SLOW = 100;
+
     private final class OpenAct extends Act implements Open {
         private final List<BlockPos> targets;
         private final boolean chest;
@@ -602,6 +757,9 @@ public final class McGame implements Game {
         private int wait;
         private boolean asked;
         private Hand box;
+        /** 走过去、找位置、瞄准、等服务器回话各用了多少刻；最后一次想走到哪。用得特别久的写进日志。 */
+        private int walked, sought, aimed, waited;
+        private BlockPos goal;
 
         OpenAct(List<BlockPos> targets, boolean chest, List<BlockPos[]> soon) {
             super(20 * 240);
@@ -639,17 +797,21 @@ public final class McGame implements Game {
         @Override
         void step() {
             if (asked) {
+                waited++;
                 waiting();
                 return;
             }
             if (trip != null) {
+                walked++;
                 if (!trip.done()) return;
                 trip = null;
             }
             if (scan != null) {
+                sought++;
                 search();
                 return;
             }
+            aimed++;
             if (missing() != null) {
                 giveUp(missing());
                 return;
@@ -706,12 +868,31 @@ public final class McGame implements Game {
             if (cells.isEmpty()) giveUp("旁边没有能站的位置，或者被别的方块挡住了");
             else if (++trips > 3) giveUp("走不过去，路可能被挡住了");
             // 第一次去最划算的那一格。没走到的话，哪一格能走到就去哪一格
-            else trip = new Trip(trips == 1 && pick != null ? List.of(pick) : cells, () -> reach() != null);
+            else {
+                goal = pick != null ? pick : cells.get(0);
+                trip = new Trip(trips == 1 && pick != null ? List.of(pick) : cells, () -> reach() != null);
+            }
         }
+
+        /** 用了多久、都花在哪。 */
+        private String story() {
+            return "一共 " + all / 20.0 + " 秒：走路 " + walked / 20.0 + "（走了 " + trips + " 次），找位置 " + sought / 20.0 + "，瞄准 " + aimed / 20.0 + "，等服务器 " + waited / 20.0
+                + (clicks > 0 ? "，点了没反应 " + clicks + " 次" : "");
+        }
+
+        /** 点过不止一次的时候，已经打开的是哪个，开着多少刻了。 */
+        private AbstractContainerMenu seen;
+        private int held;
 
         private void waiting() {
             AbstractContainerMenu m = mc.player.containerMenu;
             if (m != mc.player.inventoryMenu && synced == m.containerId) {
+                // 路上堵了一阵、点了两次的话，服务器会接连打开两回，先开的那个马上就作废，在里面点的全都白点。等一下，用后开的
+                if (clicks > 0) {
+                    held = m == seen ? held + 1 : 0;
+                    seen = m;
+                    if (held < 12) return;
+                }
                 expecting = false;
                 int size = m.slots.size() - 36;
                 if (size != (chest ? 54 : 27)) {
@@ -723,6 +904,7 @@ public final class McGame implements Game {
                 box = new Hand(m);
                 hand = box;
                 ok();
+                if (all > SLOW) ui.note("开 " + Space.pos(targets.get(0)) + " 用得久，" + story());
                 return;
             }
             if (++wait < 60) return;
@@ -735,6 +917,7 @@ public final class McGame implements Game {
         private void giveUp(String why) {
             expecting = false;
             fail(why);
+            ui.note("开 " + Space.pos(targets.get(0)) + " 没成，" + why + "。人在 " + Space.pos(cell()) + (goal == null ? "" : "，想走到 " + Space.pos(goal)) + "。" + story());
         }
 
         /** 目标还在不在、上面有没有压着东西。 */
@@ -1427,7 +1610,7 @@ public final class McGame implements Game {
     private void feel() {
         if (mc.player == null) return;
         double h = health();
-        if (h < blood - 0.01) wound = Peril.blame(partner.get());
+        if (h < blood - 0.01) wound = Peril.blame(mine);
         blood = h;
     }
 
@@ -1520,6 +1703,128 @@ public final class McGame implements Game {
             else if (++trips > 3) fail("走不到它旁边");
             else trip = trips == 1 ? new Trip(e.blockPosition(), 1) : new Trip(List.of(e.blockPosition()));
         }
+    }
+
+    /** 眼睛周围这么多格以内、还活着的末影螨。起了名字的是别人养着的，不打。 */
+    private static List<Endermite> mites(double range) {
+        List<Endermite> all = new ArrayList<>();
+        Vec3 eye = mc.player.getEyePosition();
+        for (Entity e : mc.level.entitiesForRendering())
+            if (e instanceof Endermite m && m.isAlive() && !m.hasCustomName() && gap(eye, m.getBoundingBox()) < range) all.add(m);
+        return all;
+    }
+
+    /** 眼睛离它身子最近的地方有几格。服务器也是这样量的。 */
+    private static double gap(Vec3 eye, AABB box) {
+        return Math.sqrt(box.distanceToSqr(eye));
+    }
+
+    /** 中间没有方块挡着。 */
+    private static boolean sees(Vec3 eye, Vec3 p) {
+        return mc.level.clip(new ClipContext(eye, p, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, mc.player)).getType() == HitResult.Type.MISS;
+    }
+
+    /**
+     * 站在原地打死过来咬人的末影螨。
+     * 空手一下 1 点，它 8 点血；它刚挨过打的半秒里再打没有用，所以同一只隔半秒多打一下，四五秒打死。
+     * 每打一下它还会被推开，咬不了几口。有两只就轮流打，都让它们腾不出嘴来。
+     */
+    private final class SwatAct extends Act {
+        /** 手够得着多远。服务器和反作弊都按三格算。 */
+        private static final double ARM = 2.9;
+        /** 每一只刚挨过打，还要等几刻再打才有用。 */
+        private final Map<Integer, Double> rests = new HashMap<>();
+        private float yaw = Float.NaN, pitch;
+        private double beat;
+        private int bored, gone, hits;
+
+        SwatAct() {
+            super(20 * 14);
+        }
+
+        @Override
+        void step() {
+            if (mc.player.containerMenu != mc.player.inventoryMenu) {
+                closeMenu();
+                return;
+            }
+            body.stand();
+            double p = Math.max(0.2, pace());
+            beat -= p;
+            rests.replaceAll((id, left) -> left - p);
+            Vec3 eye = mc.player.getEyePosition();
+            List<Endermite> all = mites(8);
+            Endermite m = pick(eye, all);
+            if (m == null) {
+                // 被推到箱子后面了：等它绕出来。一只都不剩了：打完了
+                if (!all.isEmpty()) {
+                    if (++bored > 40) fail("它躲在方块后面");
+                } else if (++gone > 3) {
+                    if (hits > 0) ok();
+                    else fail("它走开了");
+                }
+                return;
+            }
+            gone = 0;
+            AABB box = m.getBoundingBox();
+            // 上一刻摆好的角度，服务器这时已经收到了：照这个角度看过去要正好打在它身上才出手
+            if (beat <= 0 && rest(m) <= 0 && !Float.isNaN(yaw) && Body.known(yaw, pitch) && mc.player.getAttackStrengthScale(0) >= 1
+                && box.clip(eye, eye.add(Vec3.directionFromRotation(pitch, yaw).scale(ARM))).isPresent()) {
+                mc.gameMode.attack(mc.player, m);
+                mc.player.swing(InteractionHand.MAIN_HAND, mc.player.getMainHandItem().getAttackAnimation(), false);
+                McGame.this.idle(); // 告诉服务器挥了一下手，和自己按左键发的一样
+                beat = 6;
+                rests.put(m.getId(), 11.0);
+                hits++;
+                bored = 0;
+            } else if (gap(eye, box) > ARM && ++bored > 60) {
+                fail("它一直不过来，够不着");
+                return;
+            } else if (++bored > 120) {
+                fail("打不到它");
+                return;
+            }
+            double[] a = Body.angles(eye, box.getCenter());
+            yaw = Body.roundYaw(a[0]);
+            pitch = Body.roundPitch(a[1]);
+            Body.turn(yaw, pitch);
+        }
+
+        private double rest(Endermite m) {
+            return Math.max(0, rests.getOrDefault(m.getId(), 0.0));
+        }
+
+        /** 下一下打谁：看得见的里面，先挑够得着的、马上能打的。 */
+        private Endermite pick(Vec3 eye, List<Endermite> all) {
+            Endermite best = null;
+            double least = Double.MAX_VALUE;
+            for (Endermite m : all) {
+                double d = gap(eye, m.getBoundingBox()), score = d + (d > ARM ? 3 : 0) + rest(m) / 2;
+                if (score >= least || !sees(eye, m.getBoundingBox().getCenter())) continue;
+                least = score;
+                best = m;
+            }
+            return best;
+        }
+    }
+
+    @Override
+    public Mites mites() {
+        if (mc.player == null || mc.level == null) return null;
+        Vec3 eye = mc.player.getEyePosition();
+        double near = 99;
+        int count = 0;
+        for (Endermite m : mites(8)) {
+            double d = gap(eye, m.getBoundingBox());
+            if (d < 4) count++;
+            if (d < near && sees(eye, m.getBoundingBox().getCenter())) near = d;
+        }
+        return near > 8 ? null : new Mites(near, count, mc.level.getDifficulty() == Difficulty.HARD ? 3 : 2);
+    }
+
+    @Override
+    public Job swat() {
+        return new SwatAct();
     }
 
     @Override
@@ -1795,7 +2100,9 @@ public final class McGame implements Game {
 
     @Override
     public Chamber.View look(Chamber c) {
-        if (!loaded(c) || dist(c.door) > SEE) return Chamber.View.UNLOADED;
+        if (!loaded(c)) return Chamber.View.UNLOADED;
+        List<ThrownEnderpearl> seen = pearls(c);
+        if (seen.isEmpty() && dist(c.door) > SEE) return Chamber.View.UNLOADED;
         BlockState d = mc.level.getBlockState(Space.bp(c.door));
         boolean door = d.getBlock() instanceof TrapDoorBlock;
         boolean sign = true;
@@ -1805,7 +2112,7 @@ public final class McGame implements Game {
         }
         int all = 0, mine = 0, known = 0;
         String buddy = partner.get();
-        for (ThrownEnderpearl p : pearls(c)) {
+        for (ThrownEnderpearl p : seen) {
             all++;
             Entity owner = p.getOwner();
             if (owner == mc.player) mine++;

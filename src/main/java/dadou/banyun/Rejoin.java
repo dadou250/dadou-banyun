@@ -1,5 +1,6 @@
 package dadou.banyun;
 
+import dadou.banyun.flow.Quota;
 import dadou.banyun.flow.Session;
 import dadou.banyun.ui.Back;
 import it.unimi.dsi.fastutil.Pair;
@@ -38,12 +39,23 @@ public final class Rejoin {
 
     /** 每刻一次，没进服的时候也要。 */
     void tick() {
-        if (m.session().running()) tries = 0;
+        if (m.session().running()) {
+            tries = 0;
+            slowed = false;
+            rush = 0;
+        }
         if (!(mc.gui.screen() instanceof DisconnectedScreen s)) return;
         Component c = s.getNarrationMessage();
         List<String> keys = new ArrayList<>();
         dig(c, keys);
         String why = c.getString().strip().replaceAll("\\s*\\n\\s*", " "), all = (why + " " + String.join(" ", keys)).toLowerCase(Locale.ROOT);
+        String extra = "";
+        if (rush > 0) {
+            int n = rush;
+            rush = 0;
+            m.note("断开时屏幕上写的是：" + why);
+            if (!planned(all)) extra = slow("刚一口气点了 " + n + " 下，马上就断开了，多半是点得太快");
+        }
         Session q = m.session();
         if (!q.returning() || !m.account().cfg.rejoin) return;
         String no = hopeless(all);
@@ -55,7 +67,7 @@ public final class Rejoin {
         }
         AutoReconnect auto = Modules.get().get(AutoReconnect.class);
         if (auto == null || auto.isActive() || auto.lastServerConnection == null) return; // Meteor 自己会连
-        String extra = tooFast(all) ? slow() : "";
+        if (extra.isEmpty() && tooFast(all)) extra = slow("因为动作太快被踢了");
         mc.gui.setScreen(new Back(why, extra, WAIT[Math.min(tries, WAIT.length - 1)], ++tries, () -> go(auto.lastServerConnection), () -> {
             q.giveUp("掉线了，你说先不连回去");
             mc.gui.setScreen(new TitleScreen());
@@ -89,13 +101,42 @@ public final class Rejoin {
         return s.contains("packet") || s.contains("too fast") || s.contains("spam") || s.contains("click");
     }
 
-    private String slow() {
+    /** 这一次掉线已经放慢过了。 */
+    private boolean slowed;
+
+    /** 断开之前刚点了这么多下。等看到断开的画面，再看是不是点得太快。 */
+    private int rush;
+
+    /** 刚点完一大批，马上就断开了。2b2t 点得太快是直接断开的，不说为什么，只能从时间上看出来。 */
+    void rushed(int clicks) {
+        rush = clicks;
+    }
+
+    /** 服务器说清楚了是别的原因：重启、维护、在别处登录。 */
+    static boolean planned(String s) {
+        return s.contains("restart") || s.contains("reboot") || s.contains("maintenance") || s.contains("shut") || s.contains("server closed") || s.contains("server_shutdown") || hopeless(s) != null;
+    }
+
+    /** 放慢一档：先是一口气少点一半，再是一格一格点，再是每一格多歇一会。 */
+    private String slow(String why) {
         var c = m.account().cfg;
-        if (c.click >= 8) return "";
-        c.click++;
+        if (slowed) return "";
+        slowed = true;
+        String how;
+        if (c.burst && c.most > Quota.HALF) {
+            c.most = Quota.HALF;
+            how = "以后一口气少点一半";
+        } else if (c.burst) {
+            c.burst = false;
+            how = "改成一格一格点";
+        } else if (c.click < 8) {
+            c.click++;
+            how = "点格子再放慢一档";
+        } else return "";
         m.save();
-        String s = "因为动作太快被踢了，点格子已经放慢一档，回来以后按慢的来";
-        m.phone("动作太快被踢了", s);
+        String s = why + "。" + how + "，回来以后按慢的来。想换回来，在「参数」里再点一次「最快」";
+        m.warn(s);
+        m.phone("点得太快被踢了", s);
         return s;
     }
 }

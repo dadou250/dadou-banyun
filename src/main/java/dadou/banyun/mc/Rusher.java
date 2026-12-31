@@ -48,6 +48,11 @@ public final class Rusher {
 
     private static volatile List<String> bad = List.of();
     private static volatile boolean quits;
+    /** 掉线会不会自己连回来；血少到多少会自己下线，0 是不会；下线的时候会不会顺手关掉自动重连。 */
+    private static volatile boolean rejoins, mute, totem;
+    private static volatile float quitAt;
+    /** 看到的是它什么时候存的。0 是还没看到过。 */
+    private static volatile long saved;
     private static Thread reader;
 
     private Rusher() {
@@ -66,6 +71,7 @@ public final class Rusher {
                     long t = f == null ? 0 : Files.getLastModifiedTime(f).toMillis();
                     if (f != null && (t != at || !f.equals(was))) {
                         read(Files.readString(f));
+                        saved = t;
                         was = f;
                         at = t;
                     }
@@ -102,18 +108,42 @@ public final class Rusher {
 
     static void read(String text) {
         List<String> l = new ArrayList<>();
-        boolean quit = false;
+        boolean quit = false, back = false, hush = false, charm = false;
+        float low = 0;
         for (JsonElement e : JsonParser.parseString(text).getAsJsonArray()) {
             JsonObject o = e.getAsJsonObject();
             if (!yes(o, "toggled") || !o.has("name")) continue;
             String name = o.get("name").getAsString();
             JsonArray s = o.has("settings") && o.get("settings").isJsonArray() ? o.getAsJsonArray("settings") : new JsonArray();
-            if (name.equals("AutoDisconnect")) quit = on(s, "health");
+            if (name.equals("AutoTotem")) charm = true;
+            if (name.equals("AutoReconnect")) back = true;
+            else if (name.equals("AutoDisconnect")) {
+                quit = on(s, "health");
+                hush = on(s, "stopautorc");
+                if (quit) low = amount(s);
+            }
             else if (name.equals("AntiAFK") && (on(s, "jump") || on(s, "rotate") || on(s, "sneak") || on(s, "move"))) l.add("AntiAFK 会乱动、乱转头，珍珠会扔歪");
             else if (BAD.containsKey(name)) l.add(name + " " + BAD.get(name));
         }
         bad = List.copyOf(l);
         quits = quit;
+        rejoins = back;
+        mute = hush;
+        totem = charm;
+        quitAt = low;
+    }
+
+    /** 血少到多少自己下线。写在「health」那一项里面。 */
+    private static float amount(JsonArray settings) {
+        for (JsonElement e : settings) {
+            JsonObject o = e.getAsJsonObject();
+            if (!o.has("name") || !o.get("name").getAsString().equals("health") || !o.has("subSettings")) continue;
+            for (JsonElement q : o.getAsJsonArray("subSettings")) {
+                JsonObject v = q.getAsJsonObject();
+                if (v.has("name") && v.get("name").getAsString().equals("amount") && v.has("value") && v.get("value").isJsonPrimitive() && v.getAsJsonPrimitive("value").isNumber()) return Math.max(0.5f, v.get("value").getAsFloat());
+            }
+        }
+        return 0.5f;
     }
 
     /** 这个功能里某一项开着没有。 */
@@ -137,5 +167,30 @@ public final class Rusher {
     /** 血量低就自动退出的那个功能开着。 */
     public static boolean quits() {
         return quits;
+    }
+
+    /** 掉线会自己连回来。 */
+    public static boolean rejoins() {
+        return rejoins;
+    }
+
+    /** 血少到多少会自己下线。不会就是 0。 */
+    public static float quitAt() {
+        return quitAt;
+    }
+
+    /** 会自己把图腾拿到手上。 */
+    public static boolean totem() {
+        return totem;
+    }
+
+    /** 自己下线的时候，会顺手把自动重连关掉。 */
+    public static boolean mute() {
+        return mute;
+    }
+
+    /** 上面这些是它什么时候存的。没装它、还没看到就是 0。它隔几分钟才存一次。 */
+    public static long saved() {
+        return saved;
     }
 }

@@ -18,7 +18,10 @@ public final class Pace {
         PANEL("画面板", true),
         POPUP("画确认窗口", true),
         LAYOUT("面板排版", false),
-        MENU("Meteor 菜单", false);
+        MENU("Meteor 菜单", false),
+        HUNT("找基地", false),
+        MARKS("狩猎画框", true),
+        TOAST("狩猎状态条", true);
 
         final String label;
         final boolean frame;
@@ -110,7 +113,10 @@ public final class Pace {
                 news = String.format(Locale.ROOT, "刚才整个游戏停了 %.1f 秒，卡在：%s。详细记录在 logs 文件夹的 dadou-stall 文件里", gap / 1000, where);
             }
             stallAt = System.currentTimeMillis();
-            if (++stalls <= 60) MeteorClient.LOG.warn("大豆搬运：整个游戏{}", stall);
+            if (++stalls <= 60) {
+                MeteorClient.LOG.warn("大豆搬运：整个游戏{}", stall);
+                Diary.add("卡顿", "整个游戏" + stall);
+            }
             gcAt = 0;
         }
         if (now - gcAt > 1_000_000_000L) {

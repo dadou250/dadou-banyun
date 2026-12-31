@@ -3,6 +3,7 @@ package dadou.banyun;
 import dadou.banyun.flow.Cfg;
 import dadou.banyun.flow.Game.Box;
 import dadou.banyun.flow.Game.Kind;
+import dadou.banyun.flow.Quota;
 import dadou.banyun.flow.Transfer;
 
 import java.util.ArrayDeque;
@@ -27,6 +28,11 @@ public final class TransferTest {
         int now, clicks, wasted;
         boolean dead;
         int freezeAt = -1, freezeFor;
+        final Quota quota = new Quota();
+        /** 已经用掉一些额度了：之前在别的箱子里点过。 */
+        int before;
+        /** 最近四秒里到了服务器的。 */
+        final Deque<Integer> landed = new ArrayDeque<>();
 
         Far(Random r, int size, int way, double reject) {
             this.r = r;
@@ -60,14 +66,38 @@ public final class TransferTest {
         }
 
         @Override
+        public int quota() {
+            return quota.free(1_000_000 + now * 50L, Quota.FULL);
+        }
+
+        void used(int n) {
+            before = n;
+            for (int i = 0; i < n; i++) {
+                quota.used(1, 1_000_000);
+                landed.add(way);
+            }
+        }
+
+        void land() {
+            landed.add(now);
+            while (landed.peek() < now - 80) landed.poll();
+            need(landed.size() < 80, "四秒里点了 " + landed.size() + " 下，会被断开");
+        }
+
+        @Override
         public void shift(int slot) {
             clicks++;
+            quota.used(2, 1_000_000 + now * 50L);
             apply(view, slot);
             boolean no = dead || r.nextDouble() < reject;
             up.add(new Object[]{now + way, (Runnable) () -> {
+                if (freezeAt < 0) land();
                 if (!no && !apply(real, slot)) wasted++;
                 Kind[] s = real.clone();
-                down.add(new Object[]{now + way + 1, (Runnable) () -> view = s});
+                down.add(new Object[]{now + way + 1, (Runnable) () -> {
+                    view = s;
+                    quota.answered(2, 1_000_000 + now * 50L);
+                }});
             }});
         }
 
@@ -141,15 +171,17 @@ public final class TransferTest {
 
     public static void main(String[] args) {
         int rounds = args.length > 0 ? Integer.parseInt(args[0]) : 20000, extra = 0, shy = 0, stuck = 0;
-        long items = 0, ticks = 0;
+        long items = 0, ticks = 0, rushed = 0, rushTicks = 0;
         for (int i = 0; i < rounds; i++) {
             Random r = new Random(i);
             Cfg c = new Cfg();
             c.click = 1 + r.nextInt(5);
+            c.burst = i % 2 == 0;
             int way = r.nextInt(i % 5 == 0 ? 4 : 14), size = r.nextBoolean() ? 54 : 27, want = 1 + r.nextInt(36);
             boolean bad = i % 4 == 3;
             c.lag = i % 5 == 0 ? 0 : way * 2 + 1; // 有时候拿不到延迟
             Far f = new Far(r, size, way, bad ? 0.15 : 0);
+            if (i % 6 == 2) f.used(r.nextInt(71));
             if (i % 8 == 5) {
                 f.freezeAt = 5 + r.nextInt(60);
                 f.freezeFor = r.nextInt(120);
@@ -191,14 +223,19 @@ public final class TransferTest {
             if (got != best && !bad) shy++;
             if (!bad && f.freezeAt < 0) {
                 need(f.wasted == 0, at + " 白点了 " + f.wasted + " 下");
-                int must = f.clicks * (c.click + 1) + (f.clicks == 0 ? 3 : quick ? 4 : c.click + Math.max(c.confirm, c.lag + 6) + way * 2 + 6);
+                int must = (c.burst && quick ? 3 : f.clicks * (c.click + 1)) + (f.before > 0 ? 210 : 0) + (f.clicks == 0 ? 3 : quick ? 4 : c.click + Math.max(c.confirm, c.lag + 6) + way * 2 + 6);
                 need(end <= must, at + " 太慢：用了 " + (end) + " 刻，应该不超过 " + must);
-                items += f.clicks;
-                ticks += end;
+                if (c.burst && quick) {
+                    rushed += f.clicks;
+                    rushTicks += end;
+                } else {
+                    items += f.clicks;
+                    ticks += end;
+                }
             }
             extra += f.wasted;
         }
-        System.out.printf("%d 轮通过，没有故障时平均每盒 %.2f 刻，一下都没白点；有故障时一共白点 %d 下，服务器卡住时少搬一点的有 %d 轮，要重开箱子的 %d 轮%n", rounds, ticks / (double) items, extra, shy, stuck);
+        System.out.printf("%d 轮通过，没有故障时一格一格点平均每盒 %.2f 刻、一口气点 %.2f 刻，一下都没白点；有故障时一共白点 %d 下，服务器卡住时少搬一点的有 %d 轮，要重开箱子的 %d 轮%n", rounds, ticks / (double) items, rushTicks / (double) Math.max(1, rushed), extra, shy, stuck);
         need(stuck * 500L <= rounds, "太容易放弃：" + stuck);
         // 服务器一直不理：要能发现，又不能太早放弃
         for (int way = 0; way < 12; way++) {
@@ -208,6 +245,7 @@ public final class TransferTest {
             f.view = f.real.clone();
             Cfg c = new Cfg();
             c.lag = way * 2 + 1;
+            c.burst = way % 4 == 1; // 一口气点完就走的那种，要等下一次开箱对数才知道，不在这里测
             need(run(f, new Transfer(f, c, way % 2 == 0, load(27))) == Transfer.State.STUCK, "服务器不理也没发现");
             need(f.now > 90 && f.now < 260, "发现得太早或太晚：" + f.now + " 刻");
         }
